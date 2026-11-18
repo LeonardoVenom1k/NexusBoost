@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>NexusBoost</AssemblyName>
+    <RootNamespace>NexusBoost</RootNamespace>
+    <Version>1.0.0</Version>
+    <ApplicationIcon>Assets\nexusboost.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\nexusboost.png" />
+    <Resource Include="Assets\nexusboost.ico" />
+  </ItemGroup>
+</Project>
+
