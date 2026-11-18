@@ -5,6 +5,13 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using NexusBoost.Services;
+using Drawing = System.Drawing;
+using Forms = System.Windows.Forms;
+using Brush = System.Windows.Media.Brush;
+using Button = System.Windows.Controls.Button;
+using Color = System.Windows.Media.Color;
+using ColorConverter = System.Windows.Media.ColorConverter;
+using MessageBox = System.Windows.MessageBox;
 
 namespace NexusBoost.Views;
 
@@ -17,6 +24,7 @@ public partial class MainWindow : Window
     private readonly SettingsService _settingsService = new();
     private readonly DispatcherTimer _timer;
     private readonly DispatcherTimer _cleanupTimer;
+    private readonly Forms.NotifyIcon _trayIcon;
     private UserSettings _settings = new();
     private CleanupScan? _scan;
     private bool _allowClose;
@@ -34,6 +42,7 @@ public partial class MainWindow : Window
         _cleanupTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         _cleanupTimer.Tick += async (_, _) => await RunScheduledCleanupIfDueAsync();
         _cleanupTimer.Start();
+        _trayIcon = CreateTrayIcon();
         UpdateMetrics();
         Loaded += async (_, _) =>
         {
@@ -128,8 +137,74 @@ public partial class MainWindow : Window
         else DragMove();
     }
 
-    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+    private void Minimize_Click(object sender, RoutedEventArgs e) => HideToTray();
+    private void Close_Click(object sender, RoutedEventArgs e) => HideToTray();
+
+    private Forms.NotifyIcon CreateTrayIcon()
+    {
+        var menu = new Forms.ContextMenuStrip
+        {
+            BackColor = Drawing.Color.FromArgb(24, 27, 33),
+            ForeColor = Drawing.Color.White,
+            Renderer = new DarkTrayRenderer()
+        };
+        var open = menu.Items.Add("Abrir NexusBoost");
+        var boost = menu.Items.Add("Ativar Boost");
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        var exit = menu.Items.Add("Sair do NexusBoost");
+        open.Click += (_, _) => Dispatcher.Invoke(ShowFromTray);
+        boost.Click += (_, _) => Dispatcher.Invoke(() => BoostButton_Click(boost, new RoutedEventArgs()));
+        exit.Click += async (_, _) => await Dispatcher.InvokeAsync(ExitFromTrayAsync).Task.Unwrap();
+        menu.Opening += (_, _) => boost.Text = _boost.IsActive ? "Restaurar modo padrão" : "Ativar Boost";
+
+        var icon = Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? string.Empty) ?? System.Drawing.SystemIcons.Application;
+        var tray = new Forms.NotifyIcon
+        {
+            Icon = icon,
+            Text = "NexusBoost - Central de desempenho",
+            ContextMenuStrip = menu,
+            Visible = true
+        };
+        tray.DoubleClick += (_, _) => Dispatcher.Invoke(ShowFromTray);
+        return tray;
+    }
+
+    private void HideToTray()
+    {
+        ShowInTaskbar = false;
+        Hide();
+        _trayIcon.BalloonTipTitle = "NexusBoost continua ativo";
+        _trayIcon.BalloonTipText = _boost.IsActive ? "O Boost permanece ligado. Use o ícone da bandeja para reabrir ou sair." : "Use o ícone da bandeja para reabrir ou sair.";
+        _trayIcon.ShowBalloonTip(2200);
+    }
+
+    private void ShowFromTray()
+    {
+        ShowInTaskbar = true;
+        Show();
+        WindowState = WindowState.Normal;
+        Activate();
+        Topmost = true;
+        Topmost = false;
+        Focus();
+    }
+
+    private async Task ExitFromTrayAsync()
+    {
+        if (_boost.IsActive)
+        {
+            var result = await _boost.RestoreAsync();
+            if (!result.Success)
+            {
+                MessageBox.Show(result.Message, "NexusBoost", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+        }
+        _allowClose = true;
+        _trayIcon.Visible = false;
+        _trayIcon.Dispose();
+        Close();
+    }
 
     private void AnimationCheck_Changed(object sender, RoutedEventArgs e)
     {
@@ -195,14 +270,11 @@ public partial class MainWindow : Window
         SettingsStatusText.Text = $"Limpeza automática concluída: {FormatBytes(result.BytesFreed)} liberados.";
     }
 
-    private async void Window_Closing(object? sender, CancelEventArgs e)
+    private void Window_Closing(object? sender, CancelEventArgs e)
     {
-        if (_allowClose || !_boost.IsActive) return;
+        if (_allowClose) return;
         e.Cancel = true;
-        var result = await _boost.RestoreAsync();
-        if (!result.Success && MessageBox.Show("Não foi possível restaurar automaticamente. Deseja sair mesmo assim?", "NexusBoost", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-        _allowClose = true;
-        Close();
+        HideToTray();
     }
 
     private static string FormatBytes(long bytes)
@@ -212,4 +284,19 @@ public partial class MainWindow : Window
         while (size >= 1024 && unit < units.Length - 1) { size /= 1024; unit++; }
         return $"{size:0.##} {units[unit]}";
     }
+}
+
+internal sealed class DarkTrayRenderer : Forms.ToolStripProfessionalRenderer
+{
+    public DarkTrayRenderer() : base(new DarkTrayColors()) { }
+}
+
+internal sealed class DarkTrayColors : Forms.ProfessionalColorTable
+{
+    public override Drawing.Color MenuItemSelected => Drawing.Color.FromArgb(56, 32, 42);
+    public override Drawing.Color MenuItemBorder => Drawing.Color.FromArgb(232, 39, 70);
+    public override Drawing.Color ToolStripDropDownBackground => Drawing.Color.FromArgb(24, 27, 33);
+    public override Drawing.Color ImageMarginGradientBegin => Drawing.Color.FromArgb(24, 27, 33);
+    public override Drawing.Color ImageMarginGradientMiddle => Drawing.Color.FromArgb(24, 27, 33);
+    public override Drawing.Color ImageMarginGradientEnd => Drawing.Color.FromArgb(24, 27, 33);
 }
