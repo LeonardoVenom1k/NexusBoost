@@ -14,18 +14,37 @@ public partial class MainWindow : Window
     private readonly BoostService _boost = new();
     private readonly CleanupService _cleanup = new();
     private readonly ProcessAdvisorService _advisor = new();
+    private readonly SettingsService _settingsService = new();
     private readonly DispatcherTimer _timer;
+    private readonly DispatcherTimer _cleanupTimer;
+    private UserSettings _settings = new();
     private CleanupScan? _scan;
     private bool _allowClose;
+    private bool _loadingSettings = true;
 
     public MainWindow()
     {
         InitializeComponent();
+        _settings = _settingsService.Load();
+        LoadSettingsIntoControls();
         OsText.Text = Environment.OSVersion.Version.Build >= 22000 ? "Windows 11" : "Windows 10";
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
         _timer.Tick += (_, _) => UpdateMetrics();
         _timer.Start();
+        _cleanupTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        _cleanupTimer.Tick += async (_, _) => await RunScheduledCleanupIfDueAsync();
+        _cleanupTimer.Start();
         UpdateMetrics();
+        Loaded += async (_, _) =>
+        {
+            if (_settings.ReactivateBoostOnLaunch && !_boost.IsActive)
+            {
+                var result = await _boost.ActivateAsync(_settings.UseHighPerformancePlan);
+                if (result.Success) RefreshBoostState();
+                else SettingsStatusText.Text = result.Message;
+            }
+            await RunScheduledCleanupIfDueAsync();
+        };
     }
 
     private void UpdateMetrics()
@@ -122,6 +141,58 @@ public partial class MainWindow : Window
             PulseRing.BeginAnimation(OpacityProperty, null);
             PulseRing.Opacity = 0.35;
         }
+    }
+
+    private void LoadSettingsIntoControls()
+    {
+        StartWithWindowsCheck.IsChecked = _settings.StartWithWindows;
+        ReactivateBoostCheck.IsChecked = _settings.ReactivateBoostOnLaunch;
+        AutomaticCleanupCheck.IsChecked = _settings.AutomaticCleanup;
+        AnimationCheck.IsChecked = _settings.UseAnimations;
+        PowerPlanSettingsCheck.IsChecked = _settings.UseHighPerformancePlan;
+        PowerPlanCheck.IsChecked = _settings.UseHighPerformancePlan;
+        CleanupIntervalCombo.SelectedIndex = _settings.CleanupIntervalHours switch { 6 => 0, 12 => 1, 72 => 3, 168 => 4, _ => 2 };
+        _loadingSettings = false;
+    }
+
+    private void Settings_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings || StartWithWindowsCheck is null) return;
+        var previousStartup = _settings.StartWithWindows;
+        var previousCleanup = _settings.AutomaticCleanup;
+        var startup = StartWithWindowsCheck.IsChecked == true;
+        if (startup != previousStartup && !_settingsService.SetStartWithWindows(startup))
+        {
+            _loadingSettings = true;
+            StartWithWindowsCheck.IsChecked = previousStartup;
+            _loadingSettings = false;
+            SettingsStatusText.Text = "O Windows não permitiu alterar a inicialização automática.";
+            return;
+        }
+
+        _settings.StartWithWindows = startup;
+        _settings.ReactivateBoostOnLaunch = ReactivateBoostCheck.IsChecked == true;
+        _settings.AutomaticCleanup = AutomaticCleanupCheck.IsChecked == true;
+        _settings.UseAnimations = AnimationCheck.IsChecked == true;
+        _settings.UseHighPerformancePlan = PowerPlanSettingsCheck.IsChecked == true;
+        _settings.CleanupIntervalHours = CleanupIntervalCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out var hours) ? hours : 24;
+        if (!previousCleanup && _settings.AutomaticCleanup) _settings.LastCleanupUtc = DateTime.UtcNow;
+        PowerPlanCheck.IsChecked = _settings.UseHighPerformancePlan;
+        _settingsService.Save(_settings);
+        SettingsStatusText.Text = "Preferências salvas.";
+        AnimationCheck_Changed(sender, e);
+    }
+
+    private async Task RunScheduledCleanupIfDueAsync()
+    {
+        if (!_settings.AutomaticCleanup) return;
+        var last = _settings.LastCleanupUtc ?? DateTime.UtcNow;
+        if (DateTime.UtcNow - last < TimeSpan.FromHours(_settings.CleanupIntervalHours)) return;
+        var scan = await _cleanup.ScanAsync();
+        var result = await _cleanup.CleanAsync(scan);
+        _settings.LastCleanupUtc = DateTime.UtcNow;
+        _settingsService.Save(_settings);
+        SettingsStatusText.Text = $"Limpeza automática concluída: {FormatBytes(result.BytesFreed)} liberados.";
     }
 
     private async void Window_Closing(object? sender, CancelEventArgs e)
