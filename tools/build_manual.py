@@ -1,0 +1,196 @@
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFilter
+from docx import Document
+from docx.shared import Inches, Pt, RGBColor
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
+from docx.enum.section import WD_SECTION
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "docs" / "NexusBoost Manual do Usuario.docx"
+COVER = ROOT / "artifacts" / "manual-cover.png"
+LOGO = ROOT / "src" / "NexusBoost" / "Assets" / "nexusboost.png"
+RED = "E82746"
+DARK = "14161B"
+GRAY = "5D626D"
+LIGHT = "F3F4F6"
+
+def make_cover():
+    COVER.parent.mkdir(parents=True, exist_ok=True)
+    w, h = 1600, 1150
+    base = Image.new("RGB", (w, h), "#08090C")
+    glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    g = ImageDraw.Draw(glow)
+    for r in range(430, 20, -12):
+        a = int(65 * (1-r/430))
+        g.ellipse((w//2-r, h//2-r, w//2+r, h//2+r), fill=(232,39,70,a))
+    glow = glow.filter(ImageFilter.GaussianBlur(42))
+    base = Image.alpha_composite(base.convert("RGBA"), glow)
+    d = ImageDraw.Draw(base)
+    for x in range(-400, 1900, 180):
+        d.line((x, 0, x-500, h), fill=(35,38,45,210), width=2)
+    d.rectangle((55,55,w-55,h-55), outline=(82,87,98,255), width=3)
+    d.rectangle((70,70,w-70,h-70), outline=(232,39,70,90), width=1)
+    logo = Image.open(LOGO).convert("RGBA")
+    logo.thumbnail((620,620), Image.Resampling.LANCZOS)
+    shadow = Image.new("RGBA", logo.size, (0,0,0,0))
+    alpha = logo.getchannel("A").filter(ImageFilter.GaussianBlur(28))
+    shadow.paste((232,39,70,150), (0,0), alpha)
+    lx, ly = (w-logo.width)//2, (h-logo.height)//2
+    base.alpha_composite(shadow, (lx, ly+12))
+    base.alpha_composite(logo, (lx, ly))
+    base.convert("RGB").save(COVER, quality=96)
+
+def shade(cell, fill):
+    tcPr = cell._tc.get_or_add_tcPr()
+    shd = tcPr.find(qn("w:shd")) or OxmlElement("w:shd")
+    shd.set(qn("w:fill"), fill)
+    tcPr.append(shd)
+
+def set_cell_margins(cell, top=130, start=150, bottom=130, end=150):
+    tc = cell._tc
+    tcPr = tc.get_or_add_tcPr()
+    tcMar = tcPr.first_child_found_in("w:tcMar") or OxmlElement("w:tcMar")
+    for m, v in (("top",top),("start",start),("bottom",bottom),("end",end)):
+        node = tcMar.find(qn(f"w:{m}")) or OxmlElement(f"w:{m}")
+        node.set(qn("w:w"), str(v)); node.set(qn("w:type"), "dxa"); tcMar.append(node)
+    tcPr.append(tcMar)
+
+def add_page_number(paragraph):
+    paragraph.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    run = paragraph.add_run("NEXUSBOOST   •   ")
+    run.font.size = Pt(8); run.font.color.rgb = RGBColor.from_string(GRAY)
+    fld = OxmlElement("w:fldSimple"); fld.set(qn("w:instr"), "PAGE")
+    paragraph._p.append(fld)
+
+def set_font(run, name="Aptos", size=11, color="222222", bold=False):
+    run.font.name = name; run.font.size = Pt(size); run.font.bold = bold
+    run.font.color.rgb = RGBColor.from_string(color)
+    run._element.get_or_add_rPr().rFonts.set(qn("w:ascii"), name)
+    run._element.get_or_add_rPr().rFonts.set(qn("w:hAnsi"), name)
+
+def add_heading(doc, text, level=1):
+    p = doc.add_heading(text, level=level)
+    p.paragraph_format.space_before = Pt(16 if level == 1 else 10)
+    p.paragraph_format.space_after = Pt(12)
+    p.paragraph_format.keep_with_next = True
+    for r in p.runs: set_font(r, "Aptos Display", 20 if level == 1 else 14, "000000", True)
+    return p
+
+def add_body(doc, text, bold_lead=None):
+    p = doc.add_paragraph()
+    p.paragraph_format.space_after = Pt(8); p.paragraph_format.line_spacing = 1.15
+    if bold_lead:
+        set_font(p.add_run(bold_lead), bold=True)
+    set_font(p.add_run(text))
+    return p
+
+def add_bullets(doc, items):
+    for item in items:
+        p = doc.add_paragraph(style="List Bullet")
+        p.paragraph_format.space_after = Pt(5)
+        set_font(p.add_run(item))
+
+def add_table(doc, headers, rows, widths=None):
+    table = doc.add_table(rows=1, cols=len(headers))
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table.autofit = True
+    for i, text in enumerate(headers):
+        c = table.rows[0].cells[i]; shade(c, DARK); set_cell_margins(c)
+        c.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+        p = c.paragraphs[0]; p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        set_font(p.add_run(text), size=9, color="FFFFFF", bold=True)
+    for ri, row in enumerate(rows):
+        cells = table.add_row().cells
+        for i, text in enumerate(row):
+            c = cells[i]; set_cell_margins(c); c.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+            shade(c, "FFFFFF" if ri % 2 == 0 else LIGHT)
+            set_font(c.paragraphs[0].add_run(text), size=9.5)
+    return table
+
+def build():
+    make_cover()
+    doc = Document()
+    sec = doc.sections[0]
+    sec.page_width = Inches(8.5); sec.page_height = Inches(11)
+    sec.top_margin = Inches(.55); sec.bottom_margin = Inches(.55); sec.left_margin = Inches(.72); sec.right_margin = Inches(.72)
+    normal = doc.styles["Normal"]; normal.font.name = "Aptos"; normal.font.size = Pt(11)
+    title_style_ppr = doc.styles["Title"]._element.get_or_add_pPr()
+    title_style_border = title_style_ppr.find(qn("w:pBdr"))
+    if title_style_border is not None: title_style_ppr.remove(title_style_border)
+
+    p = doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    p.add_run().add_picture(str(COVER), width=Inches(7.0), height=Inches(5.05))
+    p.paragraph_format.space_after = Pt(22)
+    title = doc.add_paragraph(style="Title"); title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    title_ppr = title._p.get_or_add_pPr()
+    border = title_ppr.find(qn("w:pBdr"))
+    if border is not None: title_ppr.remove(border)
+    set_font(title.add_run("Manual do Usuario NexusBoost"), "Aptos Display", 30, "000000", True)
+    subtitle = doc.add_paragraph(); subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    set_font(subtitle.add_run("Central de desempenho do computador"), "Aptos Display", 15, RED, True)
+    meta = doc.add_paragraph(); meta.alignment = WD_ALIGN_PARAGRAPH.CENTER; meta.paragraph_format.space_before = Pt(20)
+    set_font(meta.add_run("Versão 1.1.0   •   Windows 10 e 11   •   Novembro de 2026"), size=9, color=GRAY)
+    doc.add_page_break()
+
+    add_heading(doc, "Sumario", 1)
+    add_body(doc, "Este manual explica como preparar o computador para jogos, restaurar as configurações originais e configurar as automações do NexusBoost.")
+    toc = [("1", "Visão geral", "3"), ("2", "Primeiros passos", "3"), ("3", "Dashboard e modo Boost", "4"), ("4", "Ferramentas de manutenção", "5"), ("5", "Inicialização e limpeza programada", "6"), ("6", "Segurança e privacidade", "7"), ("7", "Solução de problemas", "7")]
+    add_table(doc, ["Seção", "Conteúdo", "Página"], toc)
+    add_heading(doc, "Leitura rapida", 2)
+    add_bullets(doc, ["Use Otimizar Agora antes de iniciar um jogo.", "Use Restaurar Padrão ao terminar; o fechamento do app também restaura o plano anterior.", "Ative a inicialização com o Windows e a limpeza programada somente se desejar automação.", "A limpeza atua apenas em temporários sem uso há mais de 7 dias."])
+    doc.add_page_break()
+
+    add_heading(doc, "1 Visao geral", 1)
+    add_body(doc, "O NexusBoost reúne monitoramento e preparação para jogos em uma interface única. Ele mostra CPU, memória, disco, sistema operacional e tempo ligado, além de aplicar um plano de energia voltado a desempenho quando o usuário ativa o Boost.")
+    add_heading(doc, "2 Primeiros passos", 1)
+    add_bullets(doc, ["Abra o NexusBoost e confira os indicadores do Dashboard.", "Salve trabalhos importantes antes de fechar qualquer aplicativo sugerido.", "Selecione Otimizar Agora para ativar o Boost.", "Ao terminar a partida, selecione Restaurar Padrão ou feche o NexusBoost."])
+    add_heading(doc, "Telas do aplicativo", 2)
+    add_table(doc, ["Tela", "Finalidade"], [("Dashboard", "Resumo em tempo real e acesso rápido à otimização."), ("Desempenho", "Controle do modo de jogo e do plano de energia."), ("Ferramentas", "Limpeza segura e identificação de aplicativos pesados."), ("Configurações", "Inicialização, automações, intervalos e animações.")])
+    doc.add_page_break()
+
+    add_heading(doc, "3 Dashboard e modo Boost", 1)
+    add_body(doc, "O Dashboard atualiza os indicadores automaticamente. Valores altos não significam necessariamente uma falha: jogos, atualizações e aplicativos abertos podem elevar o uso por alguns instantes.")
+    add_table(doc, ["Indicador", "O que representa"], [("CPU", "Percentual de processamento em uso no momento."), ("Memória RAM", "Percentual da memória física atualmente ocupada."), ("Disco", "Percentual utilizado na unidade do Windows."), ("Tempo ligado", "Tempo desde a última inicialização do computador.")])
+    add_heading(doc, "Ativacao e restauracao", 2)
+    add_body(doc, "Ao ativar, o NexusBoost identifica e guarda o plano de energia atual. Se a opção de alto desempenho estiver marcada, o aplicativo ativa esse plano. Ao desativar ou fechar, restaura exatamente o plano que estava em uso antes.")
+    add_body(doc, "O NexusBoost não desliga antivírus, atualizações, serviços essenciais ou recursos de proteção do Windows.", "Proteção do sistema. ")
+    doc.add_page_break()
+
+    add_heading(doc, "4 Ferramentas de manutencao", 1)
+    add_heading(doc, "Limpeza inteligente", 2)
+    add_body(doc, "A análise procura arquivos na pasta temporária do usuário que não são utilizados há mais de 7 dias. Na limpeza manual, a exclusão só começa depois da confirmação. Arquivos bloqueados ou protegidos são ignorados.")
+    add_heading(doc, "Aplicativos em segundo plano", 2)
+    add_body(doc, "A ferramenta mostra aplicativos com janela aberta e maior consumo de memória. A lista é informativa. O NexusBoost não encerra automaticamente esses programas, evitando perda de trabalhos não salvos.")
+    add_heading(doc, "Boas praticas", 2)
+    add_bullets(doc, ["Feche somente aplicativos que você reconhece.", "Não use a porcentagem de disco como indicador de velocidade; ela representa espaço ocupado.", "Mantenha espaço livre suficiente para atualizações e arquivos temporários do jogo.", "Use a limpeza programada apenas quando o NexusBoost iniciar com frequência."])
+    doc.add_page_break()
+
+    add_heading(doc, "5 Inicializacao e limpeza programada", 1)
+    add_table(doc, ["Configuração", "Comportamento"], [("Iniciar com o Windows", "Abre o NexusBoost quando o usuário entra na conta do Windows."), ("Reativar Boost ao iniciar", "Aplica novamente o Boost depois que o aplicativo abrir."), ("Plano de alto desempenho", "Define se o Boost deve trocar o plano de energia."), ("Limpeza programada", "Remove temporários antigos quando o intervalo configurado vencer."), ("Animações", "Ativa ou reduz os efeitos visuais do painel.")])
+    add_heading(doc, "Intervalos disponiveis", 2)
+    add_body(doc, "A limpeza pode ser executada a cada 6 horas, 12 horas, uma vez por dia, a cada 3 dias ou uma vez por semana. O período começa a ser contado quando a automação é ativada ou depois da última limpeza concluída.")
+    add_body(doc, "As preferências são gravadas no perfil local do usuário. A inicialização automática usa a área de inicialização da conta atual e não exige privilégios administrativos.")
+    doc.add_page_break()
+
+    add_heading(doc, "6 Seguranca e privacidade", 1)
+    add_bullets(doc, ["Nenhum dado é enviado para a internet.", "Nenhuma telemetria própria é coletada.", "Documentos, imagens e arquivos pessoais não são analisados.", "A limpeza permanece restrita à pasta temporária do usuário.", "O plano de energia anterior é restaurado ao encerrar o modo Boost."])
+    add_heading(doc, "7 Solucao de problemas", 1)
+    add_table(doc, ["Situação", "Solução"], [("O Boost não ativou", "Verifique se a conta pode alterar planos de energia e tente novamente."), ("A limpeza encontrou 0 B", "Não existem temporários antigos elegíveis; isso é normal."), ("O app não iniciou com o Windows", "Desative e ative novamente a opção nas Configurações."), ("A limpeza automática ainda não ocorreu", "Confirme se o intervalo venceu e se o NexusBoost permaneceu aberto."), ("O uso de CPU oscila", "A leitura é instantânea e varia conforme a atividade do Windows.")])
+    add_heading(doc, "Encerramento seguro", 2)
+    add_body(doc, "Se o Boost estiver ativo, aguarde a restauração antes de desligar o computador. Quando o Windows permite o encerramento normal do aplicativo, o NexusBoost restaura o plano automaticamente.")
+
+    for section in doc.sections:
+        add_page_number(section.footer.paragraphs[0])
+    doc.core_properties.title = "Manual do Usuario NexusBoost"
+    doc.core_properties.subject = "Guia de uso e configuracao do NexusBoost"
+    doc.core_properties.author = "NexusBoost"
+    doc.core_properties.keywords = "NexusBoost, desempenho, jogos, Windows, manual"
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    doc.save(OUT)
+    print(OUT)
+
+if __name__ == "__main__":
+    build()
