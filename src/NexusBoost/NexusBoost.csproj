@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>NexusBoost</AssemblyName>
     <RootNamespace>NexusBoost</RootNamespace>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <ApplicationIcon>Assets\nexusboost.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
