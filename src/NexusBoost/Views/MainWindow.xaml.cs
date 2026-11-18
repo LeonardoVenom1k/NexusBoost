@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using NexusBoost.Services;
@@ -19,6 +21,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        OsText.Text = Environment.OSVersion.Version.Build >= 22000 ? "Windows 11" : "Windows 10";
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
         _timer.Tick += (_, _) => UpdateMetrics();
         _timer.Start();
@@ -31,6 +34,7 @@ public partial class MainWindow : Window
         CpuText.Text = $"{value.Cpu:0}%"; CpuBar.Value = value.Cpu;
         MemoryText.Text = $"{value.Memory:0}%"; MemoryBar.Value = value.Memory;
         DiskText.Text = $"{value.Disk:0}%"; DiskBar.Value = value.Disk;
+        UptimeText.Text = TimeSpan.FromMilliseconds(Environment.TickCount64).ToString(@"d\.hh\:mm\:ss");
     }
 
     private async void BoostButton_Click(object sender, RoutedEventArgs e)
@@ -40,8 +44,11 @@ public partial class MainWindow : Window
             ? await _boost.RestoreAsync()
             : await _boost.ActivateAsync(PowerPlanCheck.IsChecked == true);
         BoostButton.IsEnabled = true;
-        FooterStatus.Text = result.Message;
-        if (!result.Success) { MessageBox.Show(result.Message, "NexusBoost", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (!result.Success)
+        {
+            MessageBox.Show(result.Message, "NexusBoost", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         RefreshBoostState();
     }
 
@@ -49,21 +56,26 @@ public partial class MainWindow : Window
     {
         var active = _boost.IsActive;
         StatusText.Text = active ? "Boost ativo" : "Modo padrão";
-        StatusDot.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(active ? "#F04444" : "#777780"));
+        StatusDot.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(active ? "#35D07F" : "#727782"));
         BoostTitle.Text = active ? "Desempenho priorizado" : "Pronto para acelerar";
-        BoostSubtitle.Text = active ? "O estado original está protegido. Desative para restaurá-lo." : "Ative ajustes seguros e reversíveis para jogar.";
-        BoostButton.Content = active ? "DESATIVAR E RESTAURAR" : "ATIVAR BOOST";
+        BoostSubtitle.Text = active ? "O estado anterior está protegido. Desative para restaurá-lo." : "O NexusBoost salva seu plano atual e restaura tudo ao final da partida.";
+        BoostButton.Content = active ? "RESTAURAR\nPADRÃO" : "OTIMIZAR\nAGORA";
+        PlanText.Text = active ? "Alto desempenho" : "Padrão do Windows";
+        HealthText.Text = active ? "Otimizado" : "Normal";
+        HealthText.Foreground = active ? (Brush)FindResource("Green") : (Brush)FindResource("Text");
         PowerPlanCheck.IsEnabled = !active;
-        if (active) BeginStoryboard((System.Windows.Media.Animation.Storyboard)FindResource("PulseStoryboard"));
-        else BoostGlow.Opacity = 0.18;
+        if (active) BeginStoryboard((System.Windows.Media.Animation.Storyboard)FindResource("Pulse"));
+        else PulseRing.Opacity = 0.22;
     }
 
     private async void ScanButton_Click(object sender, RoutedEventArgs e)
     {
-        ScanButton.IsEnabled = false; CleanupText.Text = "Analisando arquivos temporários antigos…";
+        ScanButton.IsEnabled = false;
+        CleanupText.Text = "Analisando arquivos temporários antigos…";
         _scan = await _cleanup.ScanAsync();
         CleanupText.Text = $"{FormatBytes(_scan.Bytes)} em {_scan.Files.Count:N0} arquivos podem ser removidos.";
-        CleanButton.IsEnabled = _scan.Files.Count > 0; ScanButton.IsEnabled = true;
+        CleanButton.IsEnabled = _scan.Files.Count > 0;
+        ScanButton.IsEnabled = true;
     }
 
     private async void CleanButton_Click(object sender, RoutedEventArgs e)
@@ -73,26 +85,53 @@ public partial class MainWindow : Window
         CleanButton.IsEnabled = false;
         var result = await _cleanup.CleanAsync(_scan);
         CleanupText.Text = $"{FormatBytes(result.BytesFreed)} liberados em {result.FilesDeleted:N0} arquivos.";
-        FooterStatus.Text = "Limpeza segura concluída."; _scan = null;
+        _scan = null;
     }
 
     private void SuggestionsButton_Click(object sender, RoutedEventArgs e)
     {
         var apps = _advisor.FindSuggestions();
-        AppsText.Text = apps.Count == 0
-            ? "Nenhum aplicativo pesado com janela aberta foi encontrado."
-            : string.Join("  •  ", apps.Take(4).Select(p => $"{p.Name} ({p.MemoryMb:0} MB)"));
-        FooterStatus.Text = "Revisão concluída. Feche somente apps com trabalho salvo.";
+        AppsText.Text = apps.Count == 0 ? "Nenhum aplicativo pesado com janela aberta foi encontrado."
+            : string.Join("  •  ", apps.Take(5).Select(p => $"{p.Name} ({p.MemoryMb:0} MB)"));
+    }
+
+    private void Nav_Click(object sender, RoutedEventArgs e)
+    {
+        NavDashboard.Tag = NavPerformance.Tag = NavTools.Tag = NavSettings.Tag = null;
+        if (sender is not Button button) return;
+        button.Tag = "active";
+        MainTabs.SelectedIndex = button.Name switch { "NavPerformance" => 1, "NavTools" => 2, "NavSettings" => 3, _ => 0 };
+    }
+
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2) WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        else DragMove();
+    }
+
+    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void AnimationCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_boost.IsActive) return;
+        if (AnimationCheck.IsChecked == true)
+            BeginStoryboard((System.Windows.Media.Animation.Storyboard)FindResource("Pulse"));
+        else
+        {
+            PulseRing.BeginAnimation(OpacityProperty, null);
+            PulseRing.Opacity = 0.35;
+        }
     }
 
     private async void Window_Closing(object? sender, CancelEventArgs e)
     {
         if (_allowClose || !_boost.IsActive) return;
         e.Cancel = true;
-        FooterStatus.Text = "Restaurando configurações antes de sair…";
         var result = await _boost.RestoreAsync();
         if (!result.Success && MessageBox.Show("Não foi possível restaurar automaticamente. Deseja sair mesmo assim?", "NexusBoost", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-        _allowClose = true; Close();
+        _allowClose = true;
+        Close();
     }
 
     private static string FormatBytes(long bytes)
@@ -103,4 +142,3 @@ public partial class MainWindow : Window
         return $"{size:0.##} {units[unit]}";
     }
 }
-

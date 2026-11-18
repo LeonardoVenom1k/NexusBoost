@@ -10,7 +10,7 @@ NexusBoost prepara o PC para jogos com uma interface moderna em preto e vermelho
 - Modo Boost reversível com restauração automática.
 - Limpeza confirmada de arquivos temporários com mais de 7 dias.
 - Recomendações de aplicativos visíveis que consomem mais memória.
-- Interface responsiva com animação de estado e identidade visual própria.
+- Interface premium com quatro telas, navegação lateral, medidores luminosos e animação de estado configurável.
 - Nenhum encerramento automático de processos e nenhuma alteração permanente de registro.
 
 ## Executar

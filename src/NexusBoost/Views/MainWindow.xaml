@@ -1,91 +1,31 @@
-<Window x:Class="NexusBoost.Views.MainWindow"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="NexusBoost" Width="1180" Height="760" MinWidth="980" MinHeight="680"
-        WindowStartupLocation="CenterScreen" Background="{StaticResource BackgroundBrush}"
-        Icon="/Assets/nexusboost.ico" Closing="Window_Closing">
-    <Window.Resources>
-        <Storyboard x:Key="PulseStoryboard" RepeatBehavior="Forever" AutoReverse="True">
-            <DoubleAnimation Storyboard.TargetName="BoostGlow" Storyboard.TargetProperty="Opacity" From="0.18" To="0.52" Duration="0:0:1.4" />
-        </Storyboard>
-    </Window.Resources>
-    <Grid Margin="28">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <Grid.ColumnDefinitions><ColumnDefinition Width="250"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-
-        <StackPanel Grid.RowSpan="3" Margin="0,0,24,0">
-            <StackPanel Orientation="Horizontal" Margin="4,0,0,38">
-                <Image Source="/Assets/nexusboost.png" Width="50" Height="50" />
-                <StackPanel Margin="12,4,0,0">
-                    <TextBlock Text="NEXUS" FontSize="20" FontWeight="Bold" />
-                    <TextBlock Text="B O O S T" Foreground="{StaticResource RedBrush}" FontSize="11" FontWeight="Bold" />
-                </StackPanel>
-            </StackPanel>
-            <Button Style="{StaticResource SecondaryButton}" HorizontalContentAlignment="Left" Margin="0,0,0,10" Content="⌂   Visão geral" />
-            <Button Style="{StaticResource SecondaryButton}" HorizontalContentAlignment="Left" Margin="0,0,0,10" Content="⚡   Modo de jogo" />
-            <Button Style="{StaticResource SecondaryButton}" HorizontalContentAlignment="Left" Margin="0,0,0,10" Content="◇   Limpeza segura" />
-            <Border Style="{StaticResource Card}" Margin="0,28,0,0" Padding="16">
-                <StackPanel>
-                    <TextBlock Text="PROTEÇÃO ATIVA" Foreground="#62D39A" FontSize="11" FontWeight="Bold" />
-                    <TextBlock Text="Todas as alterações do Boost são registradas para restauração." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,8,0,0" />
-                </StackPanel>
-            </Border>
-        </StackPanel>
-
-        <Grid Grid.Column="1">
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-            <Grid Grid.Row="0" Margin="0,0,0,22">
-                <StackPanel>
-                    <TextBlock Text="Central de desempenho" FontSize="30" FontWeight="SemiBold" />
-                    <TextBlock Text="Monitore, prepare e restaure seu PC para cada partida." Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0" />
-                </StackPanel>
-                <Border HorizontalAlignment="Right" VerticalAlignment="Center" Background="#17171B" CornerRadius="20" Padding="14,8">
-                    <StackPanel Orientation="Horizontal"><Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#777780" Margin="0,0,8,0"/><TextBlock x:Name="StatusText" Text="Modo padrão" FontSize="12"/></StackPanel>
-                </Border>
-            </Grid>
-
-            <UniformGrid Grid.Row="1" Columns="3" Margin="0,0,0,18">
-                <Border Style="{StaticResource Card}" Margin="0,0,12,0"><StackPanel><TextBlock Text="CPU" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="CpuText" Text="--%" FontSize="26" FontWeight="SemiBold" Margin="0,7"/><ProgressBar x:Name="CpuBar" Maximum="100"/></StackPanel></Border>
-                <Border Style="{StaticResource Card}" Margin="0,0,12,0"><StackPanel><TextBlock Text="MEMÓRIA" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="MemoryText" Text="--%" FontSize="26" FontWeight="SemiBold" Margin="0,7"/><ProgressBar x:Name="MemoryBar" Maximum="100"/></StackPanel></Border>
-                <Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="DISCO DO SISTEMA" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="DiskText" Text="--%" FontSize="26" FontWeight="SemiBold" Margin="0,7"/><ProgressBar x:Name="DiskBar" Maximum="100"/></StackPanel></Border>
-            </UniformGrid>
-
-            <Grid Grid.Row="2">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="1.45*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Border Style="{StaticResource Card}" Margin="0,0,12,0">
-                    <Grid>
-                        <Ellipse x:Name="BoostGlow" Width="270" Height="270" Fill="#40F04444" Opacity="0.18" HorizontalAlignment="Center" VerticalAlignment="Center"><Ellipse.Effect><BlurEffect Radius="45"/></Ellipse.Effect></Ellipse>
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="340">
-                            <Border Width="118" Height="118" CornerRadius="59" BorderBrush="#45F04444" BorderThickness="1" Background="#221416" HorizontalAlignment="Center">
-                                <Image Source="/Assets/nexusboost.png" Width="82" Height="82" />
-                            </Border>
-                            <TextBlock x:Name="BoostTitle" Text="Pronto para acelerar" FontSize="23" FontWeight="SemiBold" TextAlignment="Center" Margin="0,20,0,7" />
-                            <TextBlock x:Name="BoostSubtitle" Text="Ative ajustes seguros e reversíveis para jogar." Foreground="{StaticResource MutedBrush}" TextAlignment="Center" TextWrapping="Wrap" />
-                            <CheckBox x:Name="PowerPlanCheck" Content="Usar plano de alto desempenho" IsChecked="True" HorizontalAlignment="Center" Margin="0,18,0,0" />
-                            <Button x:Name="BoostButton" Content="ATIVAR BOOST" Style="{StaticResource PrimaryButton}" Width="210" Margin="0,18,0,0" Click="BoostButton_Click" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
-                <StackPanel Grid.Column="1">
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
-                        <StackPanel>
-                            <TextBlock Text="Limpeza inteligente" FontSize="17" FontWeight="SemiBold" />
-                            <TextBlock x:Name="CleanupText" Text="Analise arquivos temporários antigos sem tocar nos seus documentos." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,8,0,14" />
-                            <StackPanel Orientation="Horizontal"><Button x:Name="ScanButton" Content="Analisar" Style="{StaticResource SecondaryButton}" Click="ScanButton_Click"/><Button x:Name="CleanButton" Content="Limpar" Style="{StaticResource PrimaryButton}" IsEnabled="False" Margin="10,0,0,0" Click="CleanButton_Click"/></StackPanel>
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource Card}">
-                        <StackPanel>
-                            <TextBlock Text="Apps em segundo plano" FontSize="17" FontWeight="SemiBold" />
-                            <TextBlock x:Name="AppsText" Text="Identifique aplicativos visíveis que mais usam memória antes de jogar." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,8,0,14" />
-                            <Button Content="Ver recomendações" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Click="SuggestionsButton_Click" />
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-            </Grid>
-        </Grid>
-
-        <TextBlock Grid.Row="2" Grid.Column="1" x:Name="FooterStatus" Text="NexusBoost 1.0 • Pronto" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="2,16,0,0" />
+<Window x:Class="NexusBoost.Views.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="NexusBoost" Width="1240" Height="790" MinWidth="1080" MinHeight="700" WindowStartupLocation="CenterScreen" WindowStyle="None" AllowsTransparency="True" Background="Transparent" Icon="/Assets/nexusboost.ico" Closing="Window_Closing">
+ <Window.Resources><Storyboard x:Key="Pulse" RepeatBehavior="Forever" AutoReverse="True"><DoubleAnimation Storyboard.TargetName="PulseRing" Storyboard.TargetProperty="Opacity" From=".22" To=".68" Duration="0:0:1.2"/></Storyboard></Window.Resources>
+ <Border Margin="10" CornerRadius="20" BorderBrush="#59606A" BorderThickness="1" Background="#0B0C10"><Border.Effect><DropShadowEffect BlurRadius="30" ShadowDepth="0" Opacity=".7"/></Border.Effect>
+  <Grid><Grid.RowDefinitions><RowDefinition Height="80"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+   <Border Grid.Row="0" CornerRadius="20,20,0,0" BorderBrush="#3A3D45" BorderThickness="0,0,0,1" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#292C32"/><GradientStop Color="#14161B" Offset=".65"/><GradientStop Color="#24272D" Offset="1"/></LinearGradientBrush></Border.Background>
+    <Grid Margin="26,0"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Image Source="/Assets/nexusboost.png" Width="58" Height="58"/><TextBlock Text="NEXUS" FontSize="24" FontWeight="Bold" Margin="18,0,0,0" VerticalAlignment="Center"/><TextBlock Text="BOOST" FontSize="24" Foreground="#979CA6" VerticalAlignment="Center"/></StackPanel>
+     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"><Button Content="—" Style="{StaticResource Ghost}" Padding="16,8" Click="Minimize_Click"/><Button Content="✕" Style="{StaticResource Ghost}" Padding="16,8" Margin="6,0,0,0" Click="Close_Click"/></StackPanel>
     </Grid>
+   </Border>
+   <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Border Background="#111318" CornerRadius="0,0,0,20" BorderBrush="#292C33" BorderThickness="0,0,1,0"><Grid><StackPanel Margin="0,24,0,0"><Button x:Name="NavDashboard" Tag="active" Content="▦    Dashboard" Style="{StaticResource Nav}" Click="Nav_Click"/><Button x:Name="NavPerformance" Content="◴    Desempenho" Style="{StaticResource Nav}" Click="Nav_Click"/><Button x:Name="NavTools" Content="⌁    Ferramentas" Style="{StaticResource Nav}" Click="Nav_Click"/><Button x:Name="NavSettings" Content="⚙    Configurações" Style="{StaticResource Nav}" Click="Nav_Click"/></StackPanel><Border VerticalAlignment="Bottom" Margin="18" Padding="14" CornerRadius="10" Background="#171A20"><StackPanel><TextBlock Text="●  SISTEMA PROTEGIDO" Foreground="{StaticResource Green}" FontSize="10" FontWeight="Bold"/><TextBlock Text="Alterações reversíveis" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,6,0,0"/></StackPanel></Border></Grid></Border>
+    <TabControl x:Name="MainTabs" Grid.Column="1" Background="Transparent" BorderThickness="0"><TabControl.Resources><Style TargetType="TabItem"><Setter Property="Visibility" Value="Collapsed"/></Style></TabControl.Resources>
+     <TabItem><ScrollViewer VerticalScrollBarVisibility="Auto"><Grid Margin="22"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid><StackPanel><TextBlock Text="PAINEL DE CONTROLE" FontSize="12" Foreground="{StaticResource Red}" FontWeight="Bold"/><TextBlock Text="Desempenho do sistema" FontSize="26" FontWeight="SemiBold" Margin="0,4,0,0"/></StackPanel><Border HorizontalAlignment="Right" Style="{StaticResource Card}" Padding="14,8"><StackPanel Orientation="Horizontal"><Ellipse x:Name="StatusDot" Fill="#727782" Width="8" Height="8"/><TextBlock x:Name="StatusText" Text="Modo padrão" Margin="8,0,0,0" FontSize="12"/></StackPanel></Border></Grid>
+      <Grid Grid.Row="1" Margin="0,18"><Grid.ColumnDefinitions><ColumnDefinition Width="1.05*"/><ColumnDefinition Width="1.6*"/><ColumnDefinition Width=".8*"/></Grid.ColumnDefinitions>
+       <Border Style="{StaticResource Card}" Margin="0,0,14,0"><Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><Grid HorizontalAlignment="Center" VerticalAlignment="Center" Width="190" Height="190"><Ellipse Stroke="#282B32" StrokeThickness="12"/><Ellipse Stroke="{StaticResource Red}" StrokeThickness="9" StrokeDashArray="4,1.5" RenderTransformOrigin=".5,.5"><Ellipse.RenderTransform><RotateTransform Angle="-90"/></Ellipse.RenderTransform><Ellipse.Effect><DropShadowEffect Color="#FF294D" BlurRadius="18" ShadowDepth="0"/></Ellipse.Effect></Ellipse><StackPanel VerticalAlignment="Center"><TextBlock x:Name="CpuText" Text="--%" FontSize="43" FontWeight="SemiBold" TextAlignment="Center"/><TextBlock Text="USO DE CPU" Foreground="{StaticResource Muted}" FontSize="11" TextAlignment="Center"/></StackPanel></Grid><StackPanel Grid.Row="1"><TextBlock Text="PROCESSADOR" Foreground="{StaticResource Muted}" FontSize="10"/><ProgressBar x:Name="CpuBar" Maximum="100" Margin="0,8,0,0"/></StackPanel></Grid></Border>
+       <Border Grid.Column="1" Style="{StaticResource Card}" Margin="0,0,14,0"><Grid><Ellipse x:Name="PulseRing" Width="285" Height="285" Stroke="#80FF294D" StrokeThickness="2" Opacity=".25"><Ellipse.Effect><BlurEffect Radius="8"/></Ellipse.Effect></Ellipse><Ellipse Width="225" Height="225" Stroke="#FF294D" StrokeThickness="8" Fill="#36121A"><Ellipse.Effect><DropShadowEffect Color="#FF294D" BlurRadius="35" ShadowDepth="0"/></Ellipse.Effect></Ellipse><Ellipse Width="180" Height="180" Stroke="#632532" StrokeThickness="1"/><Button x:Name="BoostButton" Content="OTIMIZAR&#x0a;AGORA" Width="175" Height="175" FontSize="20" Style="{StaticResource Action}" Click="BoostButton_Click"><Button.Template><ControlTemplate TargetType="Button"><Grid><Ellipse x:Name="E" Fill="#7C1829"/><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextBlock.TextAlignment="Center"/></Grid><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="E" Property="Fill" Value="#A91D35"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="E" Property="Opacity" Value=".45"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Button.Template></Button></Grid></Border>
+       <StackPanel Grid.Column="2"><Border Style="{StaticResource Card}" Margin="0,0,0,12"><StackPanel><TextBlock Text="SISTEMA ATUAL" Foreground="{StaticResource Muted}" FontSize="10"/><TextBlock x:Name="OsText" Text="Windows" FontSize="17" FontWeight="SemiBold" Margin="0,5,0,0"/></StackPanel></Border><Border Style="{StaticResource Card}" Margin="0,0,0,12"><StackPanel><TextBlock Text="STATUS" Foreground="{StaticResource Muted}" FontSize="10"/><TextBlock x:Name="HealthText" Text="Normal" FontSize="17" FontWeight="SemiBold" Margin="0,5,0,0"/></StackPanel></Border><Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="TEMPO LIGADO" Foreground="{StaticResource Muted}" FontSize="10"/><TextBlock x:Name="UptimeText" Text="--:--:--" FontSize="17" FontWeight="SemiBold" Margin="0,5,0,0"/></StackPanel></Border></StackPanel>
+      </Grid>
+      <UniformGrid Grid.Row="2" Columns="3"><Border Style="{StaticResource Card}" Margin="0,0,12,0"><StackPanel><TextBlock Text="MEMÓRIA RAM" Foreground="{StaticResource Muted}" FontSize="10"/><TextBlock x:Name="MemoryText" Text="--%" FontSize="23" FontWeight="SemiBold" Margin="0,7"/><ProgressBar x:Name="MemoryBar" Maximum="100"/></StackPanel></Border><Border Style="{StaticResource Card}" Margin="0,0,12,0"><StackPanel><TextBlock Text="DISCO DO SISTEMA" Foreground="{StaticResource Muted}" FontSize="10"/><TextBlock x:Name="DiskText" Text="--%" FontSize="23" FontWeight="SemiBold" Margin="0,7"/><ProgressBar x:Name="DiskBar" Maximum="100"/></StackPanel></Border><Border Style="{StaticResource Card}"><StackPanel><TextBlock Text="PLANO DE ENERGIA" Foreground="{StaticResource Muted}" FontSize="10"/><TextBlock x:Name="PlanText" Text="Equilibrado" FontSize="17" FontWeight="SemiBold" Margin="0,10,0,0"/></StackPanel></Border></UniformGrid>
+     </Grid></ScrollViewer></TabItem>
+     <TabItem><Grid Margin="28"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><StackPanel><TextBlock Text="DESEMPENHO" Foreground="{StaticResource Red}" FontWeight="Bold"/><TextBlock Text="Modo de jogo" FontSize="28" FontWeight="SemiBold"/></StackPanel><Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,20,0,0"><StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="520"><Image Source="/Assets/nexusboost.png" Width="115"/><TextBlock x:Name="BoostTitle" Text="Pronto para acelerar" FontSize="27" FontWeight="SemiBold" TextAlignment="Center" Margin="0,18,0,8"/><TextBlock x:Name="BoostSubtitle" Text="O NexusBoost salva seu plano atual e restaura tudo ao final da partida." Foreground="{StaticResource Muted}" TextWrapping="Wrap" TextAlignment="Center"/><CheckBox x:Name="PowerPlanCheck" Content="Ativar plano de alto desempenho" IsChecked="True" HorizontalAlignment="Center" Margin="0,24,0,0"/><Button Content="ATIVAR / RESTAURAR BOOST" Style="{StaticResource Action}" Margin="0,24,0,0" Click="BoostButton_Click"/></StackPanel></Border></Grid></TabItem>
+     <TabItem><Grid Margin="28"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><StackPanel><TextBlock Text="FERRAMENTAS" Foreground="{StaticResource Red}" FontWeight="Bold"/><TextBlock Text="Manutenção segura" FontSize="28" FontWeight="SemiBold"/></StackPanel><UniformGrid Grid.Row="1" Columns="2" Margin="0,20,0,0"><Border Style="{StaticResource Card}" Margin="0,0,8,0"><StackPanel VerticalAlignment="Center"><TextBlock Text="LIMPEZA INTELIGENTE" FontSize="19" FontWeight="SemiBold"/><TextBlock x:Name="CleanupText" Text="Analise temporários antigos sem tocar nos seus documentos." Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,22"/><StackPanel Orientation="Horizontal"><Button x:Name="ScanButton" Content="ANALISAR" Style="{StaticResource Ghost}" Click="ScanButton_Click"/><Button x:Name="CleanButton" Content="LIMPAR" Style="{StaticResource Action}" IsEnabled="False" Margin="10,0,0,0" Click="CleanButton_Click"/></StackPanel></StackPanel></Border><Border Style="{StaticResource Card}" Margin="8,0,0,0"><StackPanel VerticalAlignment="Center"><TextBlock Text="APPS EM SEGUNDO PLANO" FontSize="19" FontWeight="SemiBold"/><TextBlock x:Name="AppsText" Text="Veja os aplicativos visíveis que mais consomem memória." Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,22"/><Button Content="VER RECOMENDAÇÕES" Style="{StaticResource Ghost}" HorizontalAlignment="Left" Click="SuggestionsButton_Click"/></StackPanel></Border></UniformGrid></Grid></TabItem>
+     <TabItem><Grid Margin="28"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions><StackPanel><TextBlock Text="CONFIGURAÇÕES" Foreground="{StaticResource Red}" FontWeight="Bold"/><TextBlock Text="Preferências" FontSize="28" FontWeight="SemiBold"/></StackPanel><Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,20,0,0"><StackPanel><TextBlock Text="COMPORTAMENTO DO BOOST" FontSize="17" FontWeight="SemiBold"/><CheckBox Content="Restaurar automaticamente ao fechar" IsChecked="True" IsEnabled="False" Margin="0,22,0,0"/><TextBlock Text="Esta proteção é permanente para evitar alterações deixadas no computador." Foreground="{StaticResource Muted}" FontSize="12" Margin="24,6,0,0"/><CheckBox x:Name="AnimationCheck" Content="Usar animações da interface" IsChecked="True" Margin="0,22,0,0" Checked="AnimationCheck_Changed" Unchecked="AnimationCheck_Changed"/></StackPanel></Border></Grid></TabItem>
+    </TabControl>
+   </Grid>
+  </Grid>
+ </Border>
 </Window>
-
