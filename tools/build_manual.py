@@ -132,7 +132,7 @@ def build():
     subtitle = doc.add_paragraph(); subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
     set_font(subtitle.add_run("Central de desempenho do computador"), "Aptos Display", 15, RED, True)
     meta = doc.add_paragraph(); meta.alignment = WD_ALIGN_PARAGRAPH.CENTER; meta.paragraph_format.space_before = Pt(20)
-    set_font(meta.add_run("Versão 1.1.1   •   Windows 10 e 11   •   Novembro de 2026"), size=9, color=GRAY)
+    set_font(meta.add_run("Versão 1.2.0   •   Windows 10 e 11   •   Novembro de 2026"), size=9, color=GRAY)
     doc.add_page_break()
 
     add_heading(doc, "Sumario", 1)
@@ -140,13 +140,13 @@ def build():
     toc = [("1", "Visão geral", "3"), ("2", "Primeiros passos", "3"), ("3", "Dashboard e modo Boost", "4"), ("4", "Ferramentas de manutenção", "5"), ("5", "Inicialização e limpeza programada", "6"), ("6", "Segurança e privacidade", "7"), ("7", "Solução de problemas", "7")]
     add_table(doc, ["Seção", "Conteúdo", "Página"], toc)
     add_heading(doc, "Leitura rapida", 2)
-    add_bullets(doc, ["Use Otimizar Agora antes de iniciar um jogo.", "Use Restaurar Padrão ao terminar; o fechamento do app também restaura o plano anterior.", "Ative a inicialização com o Windows e a limpeza programada somente se desejar automação.", "A limpeza atua apenas em temporários sem uso há mais de 7 dias."])
+    add_bullets(doc, ["Use Otimizar Agora antes de iniciar um jogo.", "Minimizar ou fechar mantém o NexusBoost e o Boost ativos na bandeja do Windows.", "Use Sair do NexusBoost no ícone próximo ao relógio para restaurar o PC e encerrar.", "A limpeza atua apenas em temporários sem uso há mais de 7 dias."])
     doc.add_page_break()
 
     add_heading(doc, "1 Visao geral", 1)
     add_body(doc, "O NexusBoost reúne monitoramento e preparação para jogos em uma interface única. Ele mostra CPU, memória, disco, sistema operacional e tempo ligado, além de aplicar um plano de energia voltado a desempenho quando o usuário ativa o Boost.")
     add_heading(doc, "2 Primeiros passos", 1)
-    add_bullets(doc, ["Abra o NexusBoost e confira os indicadores do Dashboard.", "Salve trabalhos importantes antes de fechar qualquer aplicativo sugerido.", "Selecione Otimizar Agora para ativar o Boost.", "Ao terminar a partida, selecione Restaurar Padrão ou feche o NexusBoost."])
+    add_bullets(doc, ["Abra o NexusBoost e confira os indicadores do Dashboard.", "Salve trabalhos importantes antes de fechar qualquer aplicativo sugerido.", "Selecione Otimizar Agora para ativar o Boost.", "Ao terminar, restaure pelo painel ou escolha Sair do NexusBoost no ícone da bandeja."])
     add_heading(doc, "Telas do aplicativo", 2)
     add_table(doc, ["Tela", "Finalidade"], [("Dashboard", "Resumo em tempo real e acesso rápido à otimização."), ("Desempenho", "Controle do modo de jogo e do plano de energia."), ("Ferramentas", "Limpeza segura e identificação de aplicativos pesados."), ("Configurações", "Inicialização, automações, intervalos e animações.")])
     doc.add_page_break()
@@ -155,7 +155,7 @@ def build():
     add_body(doc, "O Dashboard atualiza os indicadores automaticamente. Valores altos não significam necessariamente uma falha: jogos, atualizações e aplicativos abertos podem elevar o uso por alguns instantes.")
     add_table(doc, ["Indicador", "O que representa"], [("CPU", "Percentual de processamento em uso no momento."), ("Memória RAM", "Percentual da memória física atualmente ocupada."), ("Disco", "Percentual utilizado na unidade do Windows."), ("Tempo ligado", "Tempo desde a última inicialização do computador.")])
     add_heading(doc, "Ativacao e restauracao", 2)
-    add_body(doc, "Ao ativar, o NexusBoost identifica e guarda o plano de energia atual. Se a opção de alto desempenho estiver marcada, o aplicativo ativa esse plano. Ao desativar ou fechar, restaura exatamente o plano que estava em uso antes.")
+    add_body(doc, "Ao ativar, o NexusBoost identifica e guarda o plano de energia atual. Se a opção de alto desempenho estiver marcada, o aplicativo ativa esse plano. Minimizar ou fechar a janela mantém o Boost ativo. O plano anterior é restaurado ao desativar o Boost ou escolher Sair do NexusBoost na bandeja.")
     add_body(doc, "O NexusBoost não desliga antivírus, atualizações, serviços essenciais ou recursos de proteção do Windows.", "Proteção do sistema. ")
     doc.add_page_break()
 
@@ -169,7 +169,7 @@ def build():
     doc.add_page_break()
 
     add_heading(doc, "5 Inicializacao e limpeza programada", 1)
-    add_table(doc, ["Configuração", "Comportamento"], [("Iniciar com o Windows", "Abre o NexusBoost quando o usuário entra na conta do Windows."), ("Reativar Boost ao iniciar", "Aplica novamente o Boost depois que o aplicativo abrir."), ("Plano de alto desempenho", "Define se o Boost deve trocar o plano de energia."), ("Limpeza programada", "Remove temporários antigos quando o intervalo configurado vencer."), ("Animações", "Ativa ou reduz os efeitos visuais do painel.")])
+    add_table(doc, ["Configuração", "Comportamento"], [("Iniciar com o Windows", "Abre o NexusBoost quando o usuário entra na conta do Windows."), ("Reativar Boost ao iniciar", "Aplica novamente o Boost depois que o aplicativo abrir."), ("Plano de alto desempenho", "Define se o Boost deve trocar o plano de energia."), ("Limpeza programada", "Remove temporários antigos quando o intervalo configurado vencer."), ("Bandeja do Windows", "Mantém o app ativo sem ocupar espaço na barra de tarefas."), ("Animações", "Ativa ou reduz os efeitos visuais do painel.")])
     add_heading(doc, "Intervalos disponiveis", 2)
     add_body(doc, "A limpeza pode ser executada a cada 6 horas, 12 horas, uma vez por dia, a cada 3 dias ou uma vez por semana. O período começa a ser contado quando a automação é ativada ou depois da última limpeza concluída.")
     add_body(doc, "As preferências são gravadas no perfil local do usuário. A inicialização automática usa a área de inicialização da conta atual e não exige privilégios administrativos.")
@@ -180,7 +180,7 @@ def build():
     add_heading(doc, "7 Solucao de problemas", 1)
     add_table(doc, ["Situação", "Solução"], [("O Boost não ativou", "Verifique se a conta pode alterar planos de energia e tente novamente."), ("A limpeza encontrou 0 B", "Não existem temporários antigos elegíveis; isso é normal."), ("O app não iniciou com o Windows", "Desative e ative novamente a opção nas Configurações."), ("A limpeza automática ainda não ocorreu", "Confirme se o intervalo venceu e se o NexusBoost permaneceu aberto."), ("O uso de CPU oscila", "A leitura é instantânea e varia conforme a atividade do Windows.")])
     add_heading(doc, "Encerramento seguro", 2)
-    add_body(doc, "Se o Boost estiver ativo, aguarde a restauração antes de desligar o computador. Quando o Windows permite o encerramento normal do aplicativo, o NexusBoost restaura o plano automaticamente.")
+    add_body(doc, "Para encerrar completamente, clique com o botão direito no ícone do NexusBoost próximo ao relógio e escolha Sair do NexusBoost. O aplicativo restaura o plano anterior e só então finaliza. Um clique duplo no ícone reabre a janela.")
 
     for section in doc.sections:
         add_page_number(section.footer.paragraphs[0])
