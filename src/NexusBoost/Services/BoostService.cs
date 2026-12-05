@@ -32,12 +32,13 @@ public sealed partial class BoostService
         {
             var scheme = options.UseHighPerformancePlan ? await GetActivePowerSchemeAsync() : null;
             var registryValues = new List<RegistryValueSnapshot>();
-            ProcessPrioritySnapshot? processPriority = null;
+            _snapshot = new SystemSnapshot(scheme, DateTime.Now, registryValues, null);
             if (options.UseHighPerformancePlan)
                 await RunPowerCfgAsync($"/setactive {HighPerformanceScheme}");
 
             if (options.EnableGameMode) ApplyRegistryValues(GameModeValues, registryValues);
             if (options.DisableGameCapture) ApplyRegistryValues(CaptureValues, registryValues);
+            ProcessPrioritySnapshot? processPriority = null;
             if (options.GameProcessId is int processId)
                 processPriority = ApplyProcessPriority(processId);
 
@@ -47,6 +48,7 @@ public sealed partial class BoostService
         }
         catch (Exception ex)
         {
+            if (_snapshot is not null) await RestoreAsync();
             return new(false, $"Não foi possível ativar: {ex.Message}");
         }
     }
