@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using NexusBoost.Services;
+using NexusBoost.Models;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
 using Brush = System.Windows.Media.Brush;
@@ -43,12 +44,13 @@ public partial class MainWindow : Window
         _cleanupTimer.Tick += async (_, _) => await RunScheduledCleanupIfDueAsync();
         _cleanupTimer.Start();
         _trayIcon = CreateTrayIcon();
+        RefreshGames();
         UpdateMetrics();
         Loaded += async (_, _) =>
         {
             if (_settings.ReactivateBoostOnLaunch && !_boost.IsActive)
             {
-                var result = await _boost.ActivateAsync(_settings.UseHighPerformancePlan);
+                var result = await _boost.ActivateAsync(CreateBoostOptions());
                 if (result.Success) RefreshBoostState();
                 else SettingsStatusText.Text = result.Message;
             }
@@ -70,7 +72,7 @@ public partial class MainWindow : Window
         BoostButton.IsEnabled = false;
         var result = _boost.IsActive
             ? await _boost.RestoreAsync()
-            : await _boost.ActivateAsync(PowerPlanCheck.IsChecked == true);
+            : await _boost.ActivateAsync(CreateBoostOptions());
         BoostButton.IsEnabled = true;
         if (!result.Success)
         {
@@ -85,13 +87,11 @@ public partial class MainWindow : Window
         var active = _boost.IsActive;
         StatusText.Text = active ? "Boost ativo" : "Modo padrão";
         StatusDot.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(active ? "#35D07F" : "#727782"));
-        BoostTitle.Text = active ? "Desempenho priorizado" : "Pronto para acelerar";
-        BoostSubtitle.Text = active ? "O estado anterior está protegido. Desative para restaurá-lo." : "O NexusBoost salva seu plano atual e restaura tudo ao final da partida.";
         BoostButton.Content = active ? "RESTAURAR\nPADRÃO" : "OTIMIZAR\nAGORA";
         PlanText.Text = active ? "Alto desempenho" : "Padrão do Windows";
         HealthText.Text = active ? "Otimizado" : "Normal";
         HealthText.Foreground = active ? (Brush)FindResource("Green") : (Brush)FindResource("Text");
-        PowerPlanCheck.IsEnabled = !active;
+        GameProcessCombo.IsEnabled = !active;
         if (active) BeginStoryboard((System.Windows.Media.Animation.Storyboard)FindResource("Pulse"));
         else PulseRing.Opacity = 0.22;
     }
@@ -125,10 +125,10 @@ public partial class MainWindow : Window
 
     private void Nav_Click(object sender, RoutedEventArgs e)
     {
-        NavDashboard.Tag = NavPerformance.Tag = NavTools.Tag = NavSettings.Tag = null;
+        NavDashboard.Tag = NavTools.Tag = NavSettings.Tag = null;
         if (sender is not Button button) return;
         button.Tag = "active";
-        MainTabs.SelectedIndex = button.Name switch { "NavPerformance" => 1, "NavTools" => 2, "NavSettings" => 3, _ => 0 };
+        MainTabs.SelectedIndex = button.Name switch { "NavTools" => 1, "NavSettings" => 2, _ => 0 };
     }
 
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -225,7 +225,8 @@ public partial class MainWindow : Window
         AutomaticCleanupCheck.IsChecked = _settings.AutomaticCleanup;
         AnimationCheck.IsChecked = _settings.UseAnimations;
         PowerPlanSettingsCheck.IsChecked = _settings.UseHighPerformancePlan;
-        PowerPlanCheck.IsChecked = _settings.UseHighPerformancePlan;
+        GameModeCheck.IsChecked = _settings.EnableGameMode;
+        DisableCaptureCheck.IsChecked = _settings.DisableGameCapture;
         CleanupIntervalCombo.SelectedIndex = _settings.CleanupIntervalHours switch { 6 => 0, 12 => 1, 72 => 3, 168 => 4, _ => 2 };
         _loadingSettings = false;
     }
@@ -250,12 +251,29 @@ public partial class MainWindow : Window
         _settings.AutomaticCleanup = AutomaticCleanupCheck.IsChecked == true;
         _settings.UseAnimations = AnimationCheck.IsChecked == true;
         _settings.UseHighPerformancePlan = PowerPlanSettingsCheck.IsChecked == true;
+        _settings.EnableGameMode = GameModeCheck.IsChecked == true;
+        _settings.DisableGameCapture = DisableCaptureCheck.IsChecked == true;
         _settings.CleanupIntervalHours = CleanupIntervalCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out var hours) ? hours : 24;
         if (!previousCleanup && _settings.AutomaticCleanup) _settings.LastCleanupUtc = DateTime.UtcNow;
-        PowerPlanCheck.IsChecked = _settings.UseHighPerformancePlan;
         _settingsService.Save(_settings);
         SettingsStatusText.Text = "Preferências salvas.";
         AnimationCheck_Changed(sender, e);
+    }
+
+    private BoostOptions CreateBoostOptions()
+    {
+        var gameId = GameProcessCombo.SelectedItem is GameProcessItem game ? game.ProcessId : (int?)null;
+        return new(_settings.UseHighPerformancePlan, _settings.EnableGameMode, _settings.DisableGameCapture, gameId);
+    }
+
+    private void RefreshGames_Click(object sender, RoutedEventArgs e) => RefreshGames();
+
+    private void RefreshGames()
+    {
+        var selectedId = GameProcessCombo.SelectedItem is GameProcessItem selected ? selected.ProcessId : (int?)null;
+        var games = _advisor.FindRunningGames().Select(p => new GameProcessItem(p.Id, $"{p.Name}  •  {p.MemoryMb:0} MB")).ToList();
+        GameProcessCombo.ItemsSource = games;
+        GameProcessCombo.SelectedItem = games.FirstOrDefault(g => g.ProcessId == selectedId);
     }
 
     private async Task RunScheduledCleanupIfDueAsync()
@@ -285,6 +303,8 @@ public partial class MainWindow : Window
         return $"{size:0.##} {units[unit]}";
     }
 }
+
+public sealed record GameProcessItem(int ProcessId, string DisplayName);
 
 internal sealed class DarkTrayRenderer : Forms.ToolStripProfessionalRenderer
 {
