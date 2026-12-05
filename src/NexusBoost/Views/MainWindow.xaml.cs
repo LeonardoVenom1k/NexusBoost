@@ -204,6 +204,7 @@ public partial class MainWindow : Window
         _trayIcon.Visible = false;
         _trayIcon.Dispose();
         Close();
+        System.Windows.Application.Current.Shutdown();
     }
 
     private void AnimationCheck_Changed(object sender, RoutedEventArgs e)
