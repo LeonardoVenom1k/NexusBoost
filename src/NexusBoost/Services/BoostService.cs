@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 using NexusBoost.Models;
 
 namespace NexusBoost.Services;
@@ -12,18 +13,37 @@ public sealed partial class BoostService
     public bool IsActive => _snapshot is not null;
     public DateTime? ActivatedAt => _snapshot?.ActivatedAt;
 
-    public async Task<OptimizationResult> ActivateAsync(bool useHighPerformance)
+    private static readonly (string Key, string Name, int Value)[] GameModeValues =
+    [
+        (@"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1),
+        (@"Software\Microsoft\GameBar", "AllowAutoGameMode", 1)
+    ];
+    private static readonly (string Key, string Name, int Value)[] CaptureValues =
+    [
+        (@"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 0),
+        (@"System\GameConfigStore", "GameDVR_Enabled", 0)
+    ];
+
+    public async Task<OptimizationResult> ActivateAsync(BoostOptions options)
     {
         if (IsActive) return new(true, "O modo Boost já está ativo.");
 
         try
         {
-            var scheme = useHighPerformance ? await GetActivePowerSchemeAsync() : null;
-            if (useHighPerformance)
+            var scheme = options.UseHighPerformancePlan ? await GetActivePowerSchemeAsync() : null;
+            var registryValues = new List<RegistryValueSnapshot>();
+            ProcessPrioritySnapshot? processPriority = null;
+            if (options.UseHighPerformancePlan)
                 await RunPowerCfgAsync($"/setactive {HighPerformanceScheme}");
 
-            _snapshot = new SystemSnapshot(scheme, DateTime.Now, []);
-            return new(true, "Boost ativado. Seu estado anterior foi salvo.");
+            if (options.EnableGameMode) ApplyRegistryValues(GameModeValues, registryValues);
+            if (options.DisableGameCapture) ApplyRegistryValues(CaptureValues, registryValues);
+            if (options.GameProcessId is int processId)
+                processPriority = ApplyProcessPriority(processId);
+
+            _snapshot = new SystemSnapshot(scheme, DateTime.Now, registryValues, processPriority);
+            var count = (scheme is null ? 0 : 1) + registryValues.Count + (processPriority is null ? 0 : 1);
+            return new(true, $"Boost ativado com {count} otimizações reversíveis.", count);
         }
         catch (Exception ex)
         {
@@ -40,6 +60,10 @@ public sealed partial class BoostService
             if (!string.IsNullOrWhiteSpace(_snapshot.OriginalPowerScheme))
                 await RunPowerCfgAsync($"/setactive {_snapshot.OriginalPowerScheme}");
 
+            foreach (var value in _snapshot.RegistryValues.AsEnumerable().Reverse())
+                RestoreRegistryValue(value);
+            RestoreProcessPriority(_snapshot.ProcessPriority);
+
             _snapshot = null;
             return new(true, "Configurações originais restauradas.");
         }
@@ -47,6 +71,49 @@ public sealed partial class BoostService
         {
             return new(false, $"A restauração falhou: {ex.Message}");
         }
+    }
+
+    private static void ApplyRegistryValues(IEnumerable<(string Key, string Name, int Value)> values, List<RegistryValueSnapshot> snapshots)
+    {
+        foreach (var (keyPath, valueName, newValue) in values)
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(keyPath, true) ?? throw new InvalidOperationException($"Não foi possível acessar {keyPath}.");
+            var names = key.GetValueNames();
+            var existed = names.Contains(valueName, StringComparer.OrdinalIgnoreCase);
+            var previous = existed ? key.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames) : null;
+            var kind = existed ? key.GetValueKind(valueName) : RegistryValueKind.DWord;
+            snapshots.Add(new(keyPath, valueName, existed, previous, kind));
+            key.SetValue(valueName, newValue, RegistryValueKind.DWord);
+        }
+    }
+
+    private static void RestoreRegistryValue(RegistryValueSnapshot snapshot)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(snapshot.KeyPath, true);
+        if (key is null) return;
+        if (snapshot.Existed && snapshot.Value is not null) key.SetValue(snapshot.ValueName, snapshot.Value, snapshot.ValueKind);
+        else key.DeleteValue(snapshot.ValueName, false);
+    }
+
+    private static ProcessPrioritySnapshot ApplyProcessPriority(int processId)
+    {
+        using var process = Process.GetProcessById(processId);
+        var previous = process.PriorityClass;
+        process.PriorityClass = ProcessPriorityClass.High;
+        return new(process.Id, process.ProcessName, previous);
+    }
+
+    private static void RestoreProcessPriority(ProcessPrioritySnapshot? snapshot)
+    {
+        if (snapshot is null) return;
+        try
+        {
+            using var process = Process.GetProcessById(snapshot.ProcessId);
+            if (process.ProcessName.Equals(snapshot.Name, StringComparison.OrdinalIgnoreCase))
+                process.PriorityClass = snapshot.PriorityClass;
+        }
+        catch (ArgumentException) { }
+        catch (InvalidOperationException) { }
     }
 
     private static async Task<string?> GetActivePowerSchemeAsync()

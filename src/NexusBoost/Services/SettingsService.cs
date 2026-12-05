@@ -57,5 +57,7 @@ public sealed class UserSettings
     public int CleanupIntervalHours { get; set; } = 24;
     public bool UseAnimations { get; set; } = true;
     public bool UseHighPerformancePlan { get; set; } = true;
+    public bool EnableGameMode { get; set; } = true;
+    public bool DisableGameCapture { get; set; } = true;
     public DateTime? LastCleanupUtc { get; set; }
 }
