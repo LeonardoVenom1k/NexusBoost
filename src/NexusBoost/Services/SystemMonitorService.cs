@@ -17,6 +17,7 @@ public sealed class SystemMonitorService : IDisposable
         IsControllerEnabled = true,
         IsMemoryEnabled = true
     };
+    private readonly AmdAdlTemperatureReader _amdTemperature = new();
 
     public SystemMonitorService() => _computer.Open();
 
@@ -63,6 +64,7 @@ public sealed class SystemMonitorService : IDisposable
             }
         }
         cpu ??= ReadAcpiTemperature();
+        gpu ??= _amdTemperature.ReadHottestGpuTemperature();
         return (cpu, gpu, gpuLoad);
     }
 
@@ -93,7 +95,11 @@ public sealed class SystemMonitorService : IDisposable
         }
     }
 
-    public void Dispose() => _computer.Close();
+    public void Dispose()
+    {
+        _amdTemperature.Dispose();
+        _computer.Close();
+    }
 
     private double ReadCpu()
     {
@@ -126,6 +132,73 @@ public sealed class SystemMonitorService : IDisposable
         public ulong TotalPhysical; public ulong AvailablePhysical; public ulong TotalPageFile; public ulong AvailablePageFile;
         public ulong TotalVirtual; public ulong AvailableVirtual; public ulong AvailableExtendedVirtual;
     }
+}
+
+internal sealed class AmdAdlTemperatureReader : IDisposable
+{
+    private const int AdlOk = 0;
+    private const int EdgeTemperature = 1;
+    private const int HotspotTemperature = 7;
+    private readonly AdlMainMallocCallback _allocator;
+    private IntPtr _context;
+    private bool _available;
+
+    public AmdAdlTemperatureReader()
+    {
+        _allocator = size => Marshal.AllocHGlobal(size);
+        try { _available = Adl2MainControlCreate(_allocator, 1, out _context) == AdlOk && _context != IntPtr.Zero; }
+        catch (DllNotFoundException) { }
+        catch (EntryPointNotFoundException) { }
+        catch (BadImageFormatException) { }
+    }
+
+    public double? ReadHottestGpuTemperature()
+    {
+        if (!_available) return null;
+        try
+        {
+            if (Adl2AdapterNumberOfAdaptersGet(_context, out var count) != AdlOk || count <= 0) return null;
+            var values = new List<double>();
+            for (var adapter = 0; adapter < count; adapter++)
+            {
+                Read(adapter, EdgeTemperature, values);
+                Read(adapter, HotspotTemperature, values);
+            }
+            return values.Count == 0 ? null : values.Max();
+        }
+        catch { return null; }
+    }
+
+    private void Read(int adapter, int type, ICollection<double> values)
+    {
+        var millidegrees = 0;
+        if (Adl2OverdriveNTemperatureGet(_context, adapter, type, ref millidegrees) != AdlOk) return;
+        var celsius = millidegrees / 1000d;
+        if (celsius is >= 10 and <= 125) values.Add(celsius);
+    }
+
+    public void Dispose()
+    {
+        if (!_available) return;
+        try { Adl2MainControlDestroy(_context); } catch { }
+        _available = false;
+        _context = IntPtr.Zero;
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate IntPtr AdlMainMallocCallback(int size);
+
+    [DllImport("atiadlxx.dll", EntryPoint = "ADL2_Main_Control_Create", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int Adl2MainControlCreate(AdlMainMallocCallback callback, int enumerateConnectedAdapters, out IntPtr context);
+
+    [DllImport("atiadlxx.dll", EntryPoint = "ADL2_Main_Control_Destroy", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int Adl2MainControlDestroy(IntPtr context);
+
+    [DllImport("atiadlxx.dll", EntryPoint = "ADL2_Adapter_NumberOfAdapters_Get", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int Adl2AdapterNumberOfAdaptersGet(IntPtr context, out int numberOfAdapters);
+
+    [DllImport("atiadlxx.dll", EntryPoint = "ADL2_OverdriveN_Temperature_Get", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int Adl2OverdriveNTemperatureGet(IntPtr context, int adapterIndex, int temperatureType, ref int temperature);
 }
 
 public sealed record SystemMetrics(double Cpu, double Memory, double Disk, double? CpuTemperature, double? GpuTemperature, double? GpuLoad);

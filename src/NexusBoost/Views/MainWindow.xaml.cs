@@ -37,7 +37,6 @@ public partial class MainWindow : Window
     private readonly NetworkDiagnosticService _network = new();
     private readonly SystemDiagnosticService _diagnostics = new();
     private readonly FpsMonitorService _fpsMonitor = new();
-    private readonly GameLibraryService _gameLibrary = new();
     private readonly DispatcherTimer _timer;
     private readonly DispatcherTimer _cleanupTimer;
     private readonly Forms.NotifyIcon _trayIcon;
@@ -417,11 +416,11 @@ public partial class MainWindow : Window
         var gameButtons = new WrapPanel();
         var selectAll = new Button { Content = "SELECIONAR TODOS", Style = (Style)FindResource("Ghost"), Padding = new Thickness(9, 5, 9, 5) };
         selectAll.Click += (_, _) => SelectAllGameExecutables();
-        var refresh = new Button { Content = "PROCURAR JOGOS", Style = (Style)FindResource("Ghost"), Padding = new Thickness(9, 5, 9, 5), Margin = new Thickness(7, 0, 0, 0) };
-        refresh.Click += async (_, _) => await LoadGameExecutablesAsync();
         var add = new Button { Content = "ADICIONAR EXECUTÁVEL", Style = (Style)FindResource("Ghost"), Padding = new Thickness(9, 5, 9, 5), Margin = new Thickness(7, 0, 0, 0) };
         add.Click += (_, _) => AddGameExecutable();
-        gameButtons.Children.Add(selectAll); gameButtons.Children.Add(refresh); gameButtons.Children.Add(add);
+        var remove = new Button { Content = "REMOVER DESMARCADOS", Style = (Style)FindResource("Ghost"), Padding = new Thickness(9, 5, 9, 5), Margin = new Thickness(7, 0, 0, 0) };
+        remove.Click += (_, _) => RemoveUncheckedGameExecutables();
+        gameButtons.Children.Add(selectAll); gameButtons.Children.Add(add); gameButtons.Children.Add(remove);
         panel.Children.Add(gameButtons);
         _gameExecutableList = new StackPanel();
         panel.Children.Add(new ScrollViewer { Height = 170, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _gameExecutableList, Margin = new Thickness(0, 8, 0, 0) });
@@ -443,20 +442,18 @@ public partial class MainWindow : Window
         if (card.Parent is UniformGrid grid) grid.Columns = 3;
     }
 
-    private async Task LoadGameExecutablesAsync()
+    private Task LoadGameExecutablesAsync()
     {
-        if (_gameExecutableList is null) return;
+        if (_gameExecutableList is null) return Task.CompletedTask;
         _gameExecutableList.Children.Clear();
-        _gameExecutableList.Children.Add(new TextBlock { Text = "Procurando jogos instalados…", Foreground = (Brush)FindResource("Muted") });
-        var scanned = await _gameLibrary.ScanAsync();
-        _settings.ManuallyAddedGameExecutables = _settings.ManuallyAddedGameExecutables.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var paths = scanned.Select(game => game.Path).Concat(_settings.ManuallyAddedGameExecutables).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        _settings.SelectedGameExecutables = _settings.SelectedGameExecutables.Where(path => paths.Contains(path, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (!_settings.GameExecutableSelectionInitialized)
+        if (!_settings.ManualOnlyGameSelectionMigrated)
         {
-            _settings.SelectedGameExecutables = paths.ToList();
-            _settings.GameExecutableSelectionInitialized = true;
+            _settings.SelectedGameExecutables = _settings.ManuallyAddedGameExecutables.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            _settings.ManualOnlyGameSelectionMigrated = true;
         }
+        _settings.ManuallyAddedGameExecutables = _settings.ManuallyAddedGameExecutables.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var paths = _settings.ManuallyAddedGameExecutables.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        _settings.SelectedGameExecutables = _settings.SelectedGameExecutables.Where(path => paths.Contains(path, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         _gameExecutableList.Children.Clear();
         foreach (var path in paths.OrderBy(IOPath.GetFileNameWithoutExtension))
         {
@@ -466,8 +463,9 @@ public partial class MainWindow : Window
             check.Unchecked += GameExecutableSelectionChanged;
             _gameExecutableList.Children.Add(check);
         }
-        if (paths.Length == 0) _gameExecutableList.Children.Add(new TextBlock { Text = "Nenhum executável encontrado. Use Adicionar executável.", Foreground = (Brush)FindResource("Muted") });
+        if (paths.Length == 0) _gameExecutableList.Children.Add(new TextBlock { Text = "Nenhum executável adicionado. Use Adicionar executável.", Foreground = (Brush)FindResource("Muted") });
         _settingsService.Save(_settings);
+        return Task.CompletedTask;
     }
 
     private void GameExecutableSelectionChanged(object sender, RoutedEventArgs e)
@@ -481,6 +479,15 @@ public partial class MainWindow : Window
     private void SelectAllGameExecutables()
     {
         foreach (var check in _gameExecutableList.Children.OfType<CheckBox>()) check.IsChecked = true;
+    }
+
+    private void RemoveUncheckedGameExecutables()
+    {
+        var kept = _gameExecutableList.Children.OfType<CheckBox>().Where(check => check.IsChecked == true).Select(check => check.Tag?.ToString()).Where(path => !string.IsNullOrWhiteSpace(path)).Cast<string>().ToList();
+        _settings.ManuallyAddedGameExecutables = kept.ToList();
+        _settings.SelectedGameExecutables = kept.ToList();
+        _settingsService.Save(_settings);
+        _ = LoadGameExecutablesAsync();
     }
 
     private void AddGameExecutable()

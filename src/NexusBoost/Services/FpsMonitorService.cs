@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Globalization;
 using System.Reflection;
 
 namespace NexusBoost.Services;
@@ -32,31 +31,34 @@ public sealed class FpsMonitorService : IDisposable
             });
             if (_capture is null) return;
             _ = ReadOutputAsync(_capture);
+            _ = _capture.StandardError.ReadToEndAsync();
         }
         catch { Stop(); }
     }
 
     private async Task ReadOutputAsync(Process capture)
     {
-        int frameTimeColumn = -1;
-        var samples = new Queue<double>();
+        var headerSeen = false;
+        var frameCount = 0;
+        var interval = Stopwatch.StartNew();
         try
         {
             while (!capture.HasExited)
             {
                 var line = await capture.StandardOutput.ReadLineAsync();
                 if (line is null) break;
-                var columns = line.Split(',');
-                if (frameTimeColumn < 0)
+                if (!headerSeen)
                 {
-                    frameTimeColumn = Array.FindIndex(columns, value => value.Equals("msBetweenPresents", StringComparison.OrdinalIgnoreCase));
+                    headerSeen = line.Contains("Application", StringComparison.OrdinalIgnoreCase) && line.Contains("ProcessID", StringComparison.OrdinalIgnoreCase);
                     continue;
                 }
-                if (frameTimeColumn >= columns.Length || !double.TryParse(columns[frameTimeColumn], NumberStyles.Float, CultureInfo.InvariantCulture, out var milliseconds) || milliseconds <= 0) continue;
-                var fps = Math.Clamp(1000d / milliseconds, 1, 1000);
-                samples.Enqueue(fps);
-                while (samples.Count > 30) samples.Dequeue();
-                lock (_sync) _fps = samples.Average();
+                if (line.Count(character => character == ',') < 5) continue;
+                frameCount++;
+                if (interval.Elapsed.TotalSeconds < 1) continue;
+                var fps = Math.Clamp(frameCount / interval.Elapsed.TotalSeconds, 1, 1000);
+                lock (_sync) _fps = fps;
+                frameCount = 0;
+                interval.Restart();
             }
         }
         catch { }
