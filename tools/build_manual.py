@@ -132,7 +132,7 @@ def build():
     subtitle = doc.add_paragraph(); subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
     set_font(subtitle.add_run("Central de desempenho do computador"), "Aptos Display", 15, RED, True)
     meta = doc.add_paragraph(); meta.alignment = WD_ALIGN_PARAGRAPH.CENTER; meta.paragraph_format.space_before = Pt(20)
-    set_font(meta.add_run("Versão 1.9.2, Windows 10 e 11, dezembro de 2026"), size=9, color=GRAY)
+    set_font(meta.add_run("Versão 1.9.3, Windows 10 e 11, dezembro de 2026"), size=9, color=GRAY)
     doc.add_page_break()
 
     add_heading(doc, "Sumário", 1)
@@ -163,7 +163,7 @@ def build():
     add_body(doc, "O NexusBoost não desliga antivírus, atualizações, serviços essenciais ou recursos de proteção do Windows.", "Proteção do sistema. ")
     add_body(doc, "A opção Reduzir input lag ativa temporariamente a resolução de temporizador de 1 ms e desliga a aceleração do mouse durante o Boost. Os valores anteriores são registrados e restaurados ao desligar.", "Baixa latência. ")
     add_heading(doc, "Gráficos e overlay durante o jogo", 2)
-    add_body(doc, "A aba Desempenho mantém até cinco minutos de CPU, GPU, RAM e da maior temperatura disponível. Ao detectar o jogo com o Boost ativo, o aviso no canto superior esquerdo desaparece após quatro segundos. F1 mostra ou oculta o monitor durante a partida; a tecla pode ser alterada entre F1 e F12 nas Configurações. O painel não injeta código, não recebe foco e não captura cliques. O FPS é capturado por eventos ETW do processo selecionado com o PresentMon oficial. Ao abrir, o NexusBoost solicita permissão administrativa uma vez para acessar a captura e os sensores de hardware. Jogos em tela cheia exclusiva podem ocultar janelas externas; use janela sem bordas quando precisar visualizar o painel.")
+    add_body(doc, "A aba Desempenho mantém até cinco minutos de CPU, GPU, RAM e da maior temperatura disponível. A temperatura usa sensores do LibreHardwareMonitor e, em Ryzen móveis compatíveis, uma leitura térmica ACPI validada como alternativa. Ao detectar o jogo com o Boost ativo, o aviso no canto superior esquerdo desaparece após quatro segundos. F1 mostra ou oculta o monitor durante a partida; a tecla pode ser alterada entre F1 e F12 nas Configurações. O painel não injeta código, não recebe foco e não captura cliques. O FPS é capturado por eventos ETW do processo selecionado com o PresentMon oficial. Ao abrir, o NexusBoost solicita permissão administrativa uma vez para acessar a captura e os sensores de hardware. Jogos em tela cheia exclusiva podem ocultar janelas externas; use janela sem bordas quando precisar visualizar o painel.")
 
     add_heading(doc, "4 Ferramentas de manutenção", 1)
     add_heading(doc, "Limpeza inteligente", 2)
@@ -173,7 +173,7 @@ def build():
     add_body(doc, "Processos informados na lista protegida nunca são fechados pelo perfil. Os aplicativos efetivamente encerrados são registrados pelo caminho do executável e podem ser reabertos ao restaurar o Boost ou pelo botão Reabrir.")
     add_heading(doc, "Perfil automático e proteção térmica", 2)
     add_body(doc, "Quando a detecção automática estiver ativa, o NexusBoost liga o perfil ao encontrar qualquer jogo compatível. Todos os jogos detectados recebem prioridade alta, inclusive os que abrirem após a ativação. A proteção térmica desliga o Boost ao atingir o limite configurado e bloqueia nova ativação automática até os jogos encerrarem.")
-    add_body(doc, "Em Configurações, Procurar jogos localiza executáveis mesmo com os jogos fechados. Selecionar todos marca a lista completa e Adicionar executável permite escolher manualmente arquivos .exe fora das bibliotecas reconhecidas. A seleção fica salva no perfil do usuário.", "Executáveis. ")
+    add_body(doc, "Em Configurações, Procurar jogos localiza executáveis mesmo com os jogos fechados. Selecionar todos marca a lista completa e Adicionar executável permite escolher manualmente arquivos .exe fora das bibliotecas reconhecidas. Somente executáveis marcados podem receber prioridade; navegadores, ChatGPT, launchers e auxiliares não são tratados como jogos. A seleção fica salva no perfil do usuário.", "Executáveis. ")
     add_heading(doc, "Análise do sistema e histórico", 2)
     add_body(doc, "Analisar agora verifica o plano de energia, espaço livre, memória instalada, HAGS e quantidade de itens na inicialização. A análise não altera o Windows. O Dashboard mantém uma janela recente de uso médio de CPU, RAM e pico térmico para ajudar a comparar o comportamento durante a partida.")
     add_heading(doc, "Informações do PC", 2)
@@ -185,7 +185,7 @@ def build():
     add_table(doc, ["Configuração", "Comportamento"], [("Plano de alto desempenho", "Evita economia agressiva de energia durante a partida."), ("Modo de Jogo", "Orienta o Windows a priorizar a experiência do jogo."), ("Captura em segundo plano", "É pausada durante o Boost para reduzir trabalho desnecessário."), ("Modo Extremo", "Aplica energia máxima e ajustes administrativos reversíveis."), ("Atualizações", "Consulta o Release mais recente do repositório configurado."), ("Iniciar com o Windows", "Abre o NexusBoost quando o usuário entra na conta."), ("Limpeza programada", "Remove temporários antigos quando o intervalo vencer.")])
     add_heading(doc, "Atualização automática", 2)
     add_body(doc, "O canal oficial LeonardoVenom1k/NexusBoost já vem configurado. O botão Abrir versões acessa a página de Releases. Quando houver uma versão mais recente, o aplicativo baixa o executável, valida o SHA-256 quando disponível, mantém um backup temporário, substitui a versão atual e abre a nova.")
-    add_body(doc, "A versão 1.9.2 não executa overclock. Frequência, tensão, potência e ventoinhas permanecem sob controle do hardware, BIOS e ferramentas do fabricante.", "Overclock. ")
+    add_body(doc, "A versão 1.9.3 não executa overclock. Frequência, tensão, potência e ventoinhas permanecem sob controle do hardware, BIOS e ferramentas do fabricante.", "Overclock. ")
     add_body(doc, "Avisos, confirmações, proteção térmica, minimização e ativação do overlay usam o som incorporado do NexusBoost. As caixas são abertas sem o áudio padrão do Windows.", "Notificações. ")
     add_body(doc, "Som das notificações pode ser desligado sem ocultar os avisos. Exibir card durante o jogo controla integralmente o painel do canto superior esquerdo e o atalho F1–F12.", "Preferências visuais. ")
     add_heading(doc, "Diagnóstico de rede e caches", 2)
