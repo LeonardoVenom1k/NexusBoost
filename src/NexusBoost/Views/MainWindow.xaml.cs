@@ -90,7 +90,9 @@ public partial class MainWindow : Window
         {
             var averageCpu = _metricHistory.Average(m => m.Cpu);
             var averageMemory = _metricHistory.Average(m => m.Memory);
-            PerformanceHistoryText.Text = $"Últimos 5 min: CPU média {averageCpu:0}%  •  RAM média {averageMemory:0}%  •  pico térmico {_metricHistory.Max(m => Math.Max(m.CpuTemperature ?? 0, m.GpuTemperature ?? 0)):0} °C";
+            var temperatures = _metricHistory.SelectMany(m => new[] { m.CpuTemperature, m.GpuTemperature }).Where(t => t.HasValue).Select(t => t!.Value).ToList();
+            var peakTemperature = temperatures.Count == 0 ? "indisponível" : $"{temperatures.Max():0} °C";
+            PerformanceHistoryText.Text = $"Últimos 5 min: CPU média {averageCpu:0}%  •  RAM média {averageMemory:0}%  •  pico térmico {peakTemperature}";
         }
         if (_settings.ThermalProtection && _boost.IsActive && hottest >= _settings.MaximumTemperatureC && !_thermalRestoring)
             _ = RestoreForTemperatureAsync(hottest);
@@ -506,6 +508,10 @@ public partial class MainWindow : Window
             _trayIcon.Visible = false;
             _trayIcon.Dispose();
             System.Windows.Application.Current.Shutdown();
+        }
+        catch (System.Net.Http.HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            SettingsStatusText.Text = "Canal oficial configurado; nenhum Release público foi encontrado.";
         }
         catch (Exception ex)
         {
