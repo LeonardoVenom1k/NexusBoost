@@ -6,12 +6,14 @@ NexusBoost prepara o PC para jogos com uma interface moderna em preto e vermelho
 
 ## Recursos
 
-- Monitoramento ao vivo de CPU, memória e disco.
+- Monitoramento ao vivo de CPU, GPU, memória, disco e temperaturas.
 - Modo Boost reversível com restauração automática.
-- Limpeza confirmada de arquivos temporários com mais de 7 dias.
-- Recomendações de aplicativos visíveis que consomem mais memória.
-- Interface premium com quatro telas, navegação lateral, medidores luminosos e animação de estado configurável.
-- Nenhum encerramento automático de processos e nenhuma alteração permanente de registro.
+- Modo Extremo administrativo com snapshot e restauração.
+- Perfis de aplicativos em segundo plano separados por jogo.
+- Diagnóstico de energia, armazenamento, RAM, HAGS, rede e inicialização.
+- Histórico recente de carga e pico térmico.
+- Limpeza confirmada de temporários e caches gráficos.
+- Atualizações pelo canal oficial de [Releases](https://github.com/LeonardoVenom1k/NexusBoost/releases).
 
 ## Executar
 
@@ -27,9 +29,9 @@ dotnet run --project src/NexusBoost/NexusBoost.csproj
 dotnet build NexusBoost.sln -c Release
 ```
 
-Veja o [Manual do Produto](docs/MANUAL.md) e a [Arquitetura](docs/ARQUITETURA.md).
+Veja o [Manual do Produto](docs/MANUAL.md), a [Arquitetura](docs/ARQUITETURA.md) e a [análise de overclock](docs/OVERCLOCK-ROADMAP.md).
 
 ## Segurança
 
-O NexusBoost evita “otimizações” agressivas sem benefício comprovado. A limpeza exige confirmação e limita-se à pasta temporária do usuário. Salve seu trabalho antes de fechar qualquer aplicativo sugerido.
+O NexusBoost evita ajustes sem benefício comprovado. Alterações do Boost são registradas e restauradas; aplicativos são fechados normalmente e podem ser reabertos. Overclock não faz parte da versão 1.8.0.
 
