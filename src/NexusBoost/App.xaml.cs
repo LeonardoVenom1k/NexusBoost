@@ -38,6 +38,16 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        if (e.Args.Length == 4 && e.Args[0] == "--install-update" && int.TryParse(e.Args[3], out var processId))
+        {
+            try { await UpdateService.InstallAsHelperAsync(e.Args[1], e.Args[2], processId); Shutdown(0); }
+            catch (Exception ex) { WriteCrashLog(ex); Shutdown(1); }
+            return;
+        }
+
+        if (e.Args.Length == 3 && e.Args[0] == "--cleanup-updater" && int.TryParse(e.Args[2], out var helperPid))
+            await UpdateService.CleanupHelperAsync(e.Args[1], helperPid);
+
         new MainWindow().Show();
     }
 
