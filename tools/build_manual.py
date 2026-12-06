@@ -132,7 +132,7 @@ def build():
     subtitle = doc.add_paragraph(); subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
     set_font(subtitle.add_run("Central de desempenho do computador"), "Aptos Display", 15, RED, True)
     meta = doc.add_paragraph(); meta.alignment = WD_ALIGN_PARAGRAPH.CENTER; meta.paragraph_format.space_before = Pt(20)
-    set_font(meta.add_run("Versão 1.9.0, Windows 10 e 11, dezembro de 2026"), size=9, color=GRAY)
+    set_font(meta.add_run("Versão 1.9.1, Windows 10 e 11, dezembro de 2026"), size=9, color=GRAY)
     doc.add_page_break()
 
     add_heading(doc, "Sumário", 1)
@@ -140,13 +140,13 @@ def build():
     toc = [("1", "Visão geral", "3"), ("2", "Primeiros passos", "3"), ("3", "Dashboard e modo Boost", "4"), ("4", "Ferramentas de manutenção", "5"), ("5", "Inicialização e limpeza programada", "6"), ("6", "Segurança e privacidade", "7"), ("7", "Solução de problemas", "7")]
     add_table(doc, ["Seção", "Conteúdo", "Página"], toc)
     add_heading(doc, "Leitura rápida", 2)
-    add_bullets(doc, ["Abra o jogo, atualize a lista e selecione-o no Dashboard.", "Use Otimizar Agora antes de iniciar a partida.", "Minimizar ou fechar mantém o NexusBoost e o Boost ativos na bandeja do Windows.", "Use Sair do NexusBoost no ícone próximo ao relógio para restaurar o PC e encerrar."])
+    add_bullets(doc, ["Abra o jogo e confira a detecção automática nas Configurações.", "Use Otimizar Agora antes de iniciar a partida.", "Minimizar ou fechar mantém o NexusBoost e o Boost ativos na bandeja do Windows.", "Use Sair do NexusBoost no ícone próximo ao relógio para restaurar o PC e encerrar."])
     doc.add_page_break()
 
     add_heading(doc, "1 Visão geral", 1)
     add_body(doc, "O NexusBoost reúne monitoramento e preparação para jogos em uma única tela principal. O Boost combina plano de alto desempenho, Modo de Jogo do Windows, pausa da captura em segundo plano e prioridade alta para o jogo selecionado. O Modo Extremo usa permissões administrativas para aplicar ajustes adicionais do sistema.")
     add_heading(doc, "2 Primeiros passos", 1)
-    add_bullets(doc, ["Abra primeiro o jogo e depois o NexusBoost.", "No Dashboard, escolha Atualizar lista e selecione o jogo.", "Selecione Otimizar Agora para ativar o Boost.", "Ao terminar, restaure pelo painel ou escolha Sair do NexusBoost no ícone da bandeja."])
+    add_bullets(doc, ["Abra o jogo; o NexusBoost identifica automaticamente executáveis instalados nas bibliotecas compatíveis.", "Confira a lista Jogos detectados automaticamente nas Configurações.", "Selecione Otimizar Agora para ativar o Boost em todos os jogos abertos.", "Ao terminar, restaure pelo painel ou escolha Sair do NexusBoost no ícone da bandeja."])
     add_heading(doc, "Telas do aplicativo", 2)
     add_table(doc, ["Tela", "Finalidade"], [("Dashboard", "Monitoramento, diagnóstico de gargalo, seleção do jogo e Boost."), ("Desempenho", "Gráficos recentes de CPU, GPU, RAM e temperatura."), ("Ferramentas", "Apps em segundo plano, caches gráficos, rede e informações do PC."), ("Configurações", "Perfis automáticos, proteção térmica, atualizações e preferências.")])
     doc.add_page_break()
@@ -161,8 +161,9 @@ def build():
     add_body(doc, "Use Restaurar padrão antes de desligar ou reiniciar o computador. O NexusBoost mantém um snapshot local das configurações administrativas e o utiliza para reativar serviços, restaurar o plano de energia e devolver os valores anteriores.", "Restauração. ")
     add_body(doc, "O ganho varia conforme processador, placa de vídeo, memória, temperatura, jogo e gargalo atual. O Boost reduz interferências do Windows e prioriza a partida, mas não cria capacidade de hardware nem garante uma quantidade específica de FPS.", "Resultado esperado. ")
     add_body(doc, "O NexusBoost não desliga antivírus, atualizações, serviços essenciais ou recursos de proteção do Windows.", "Proteção do sistema. ")
+    add_body(doc, "A opção Reduzir input lag ativa temporariamente a resolução de temporizador de 1 ms e desliga a aceleração do mouse durante o Boost. Os valores anteriores são registrados e restaurados ao desligar.", "Baixa latência. ")
     add_heading(doc, "Gráficos e overlay durante o jogo", 2)
-    add_body(doc, "A aba Desempenho mantém até cinco minutos de CPU, GPU, RAM e da maior temperatura disponível. Ao detectar o jogo com o Boost ativo, o aviso no canto superior esquerdo desaparece após quatro segundos. F1 mostra ou oculta o monitor durante a partida; a tecla pode ser alterada entre F1 e F12 nas Configurações. O painel não injeta código, não recebe foco e não captura cliques. O FPS permanece N/D até existir uma fonte de captura compatível. Jogos em tela cheia exclusiva podem ocultar janelas externas; use janela sem bordas quando precisar visualizar o painel.")
+    add_body(doc, "A aba Desempenho mantém até cinco minutos de CPU, GPU, RAM e da maior temperatura disponível. Ao detectar o jogo com o Boost ativo, o aviso no canto superior esquerdo desaparece após quatro segundos. F1 mostra ou oculta o monitor durante a partida; a tecla pode ser alterada entre F1 e F12 nas Configurações. O painel não injeta código, não recebe foco e não captura cliques. O FPS é capturado por eventos ETW do processo selecionado com o PresentMon oficial. Ao abrir, o NexusBoost solicita permissão administrativa uma vez para acessar a captura e os sensores de hardware. Jogos em tela cheia exclusiva podem ocultar janelas externas; use janela sem bordas quando precisar visualizar o painel.")
 
     add_heading(doc, "4 Ferramentas de manutenção", 1)
     add_heading(doc, "Limpeza inteligente", 2)
@@ -171,7 +172,7 @@ def build():
     add_body(doc, "A ferramenta mostra aplicativos com janela aberta e maior consumo de memória. Selecione os programas desejados e use Fechar. O NexusBoost solicita o fechamento normal da janela e não força processos que não responderem. Use Salvar no jogo para manter uma lista independente para cada jogo selecionado.")
     add_body(doc, "Processos informados na lista protegida nunca são fechados pelo perfil. Os aplicativos efetivamente encerrados são registrados pelo caminho do executável e podem ser reabertos ao restaurar o Boost ou pelo botão Reabrir.")
     add_heading(doc, "Perfil automático e proteção térmica", 2)
-    add_body(doc, "Quando a detecção automática estiver ativa, o NexusBoost liga o perfil quando o jogo selecionado abrir e restaura o computador quando ele fechar. A proteção térmica desliga o Boost ao atingir o limite configurado e bloqueia nova ativação automática até o jogo encerrar.")
+    add_body(doc, "Quando a detecção automática estiver ativa, o NexusBoost liga o perfil ao encontrar qualquer jogo compatível. Todos os jogos detectados recebem prioridade alta, inclusive os que abrirem após a ativação. A proteção térmica desliga o Boost ao atingir o limite configurado e bloqueia nova ativação automática até os jogos encerrarem.")
     add_heading(doc, "Análise do sistema e histórico", 2)
     add_body(doc, "Analisar agora verifica o plano de energia, espaço livre, memória instalada, HAGS e quantidade de itens na inicialização. A análise não altera o Windows. O Dashboard mantém uma janela recente de uso médio de CPU, RAM e pico térmico para ajudar a comparar o comportamento durante a partida.")
     add_heading(doc, "Informações do PC", 2)
@@ -183,7 +184,7 @@ def build():
     add_table(doc, ["Configuração", "Comportamento"], [("Plano de alto desempenho", "Evita economia agressiva de energia durante a partida."), ("Modo de Jogo", "Orienta o Windows a priorizar a experiência do jogo."), ("Captura em segundo plano", "É pausada durante o Boost para reduzir trabalho desnecessário."), ("Modo Extremo", "Aplica energia máxima e ajustes administrativos reversíveis."), ("Atualizações", "Consulta o Release mais recente do repositório configurado."), ("Iniciar com o Windows", "Abre o NexusBoost quando o usuário entra na conta."), ("Limpeza programada", "Remove temporários antigos quando o intervalo vencer.")])
     add_heading(doc, "Atualização automática", 2)
     add_body(doc, "O canal oficial LeonardoVenom1k/NexusBoost já vem configurado. O botão Abrir versões acessa a página de Releases. Quando houver uma versão mais recente, o aplicativo baixa o executável, valida o SHA-256 quando disponível, mantém um backup temporário, substitui a versão atual e abre a nova.")
-    add_body(doc, "A versão 1.9.0 não executa overclock. Frequência, tensão, potência e ventoinhas permanecem sob controle do hardware, BIOS e ferramentas do fabricante.", "Overclock. ")
+    add_body(doc, "A versão 1.9.1 não executa overclock. Frequência, tensão, potência e ventoinhas permanecem sob controle do hardware, BIOS e ferramentas do fabricante.", "Overclock. ")
     add_body(doc, "Avisos, confirmações, proteção térmica, minimização e ativação do overlay usam o som incorporado do NexusBoost. As caixas são abertas sem o áudio padrão do Windows.", "Notificações. ")
     add_heading(doc, "Diagnóstico de rede e caches", 2)
     add_body(doc, "O teste de rede envia seis consultas para o servidor configurado e informa ping médio, jitter e perda de pacotes. A ferramenta não altera DNS nem promete reduzir a rota da operadora. A limpeza de caches abrange DirectX, NVIDIA e AMD e exige confirmação antes da exclusão.")
@@ -192,9 +193,12 @@ def build():
 
     add_heading(doc, "6 Segurança e privacidade", 1)
     add_bullets(doc, ["Nenhum dado é enviado para a internet.", "Nenhuma telemetria própria é coletada.", "Documentos, imagens e arquivos pessoais não são analisados.", "A limpeza permanece restrita à pasta temporária do usuário.", "O NexusBoost não desativa antivírus, firewall ou atualizações.", "O Modo Extremo pausa somente SysMain e Windows Search.", "As configurações alteradas pelo Boost são restauradas ao encerrá-lo."])
+    add_heading(doc, "Apoie o projeto", 2)
+    add_body(doc, "Contribuições voluntárias ajudam na manutenção e nos próximos projetos. Chave PIX: 35 984250721. A doação é opcional e não desbloqueia recursos.")
     add_heading(doc, "7 Solução de problemas", 1)
-    add_table(doc, ["Situação", "Solução"], [("O jogo não aparece", "Abra o jogo, escolha Atualizar lista e selecione-o."), ("O Boost não ativou", "O aplicativo desfaz ajustes parciais; verifique permissões e tente novamente."), ("O FPS não mudou", "Verifique temperatura, limite de FPS e gargalo de CPU, GPU ou memória."), ("A limpeza encontrou 0 B", "Não existem temporários antigos elegíveis; isso é normal."), ("O app não iniciou com o Windows", "Desative e ative novamente a opção nas Configurações.")])
+    add_table(doc, ["Situação", "Solução"], [("O jogo não aparece", "Confirme que o executável está em uma biblioteca compatível e mantenha o jogo aberto."), ("O Boost não ativou", "O aplicativo desfaz ajustes parciais; verifique permissões e tente novamente."), ("O FPS não mudou", "Verifique temperatura, limite de FPS e gargalo de CPU, GPU ou memória."), ("A limpeza encontrou 0 B", "Não existem temporários antigos elegíveis; isso é normal."), ("O app não iniciou com o Windows", "Desative e ative novamente a opção nas Configurações.")])
     add_heading(doc, "Encerramento seguro", 2)
+    doc.add_paragraph("")
     add_body(doc, "Para encerrar completamente, clique com o botão direito no ícone do NexusBoost próximo ao relógio e escolha Sair do NexusBoost. O aplicativo restaura o plano anterior e só então finaliza. Um clique duplo no ícone reabre a janela.")
 
     for section in doc.sections:

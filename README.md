@@ -1,5 +1,9 @@
 # NexusBoost
 
+> Versão atual: 1.9.1
+
+O NexusBoost solicita permissão administrativa uma vez ao abrir. Isso permite acessar sensores de hardware e capturar FPS real do processo selecionado com o PresentMon oficial.
+
 **Central de desempenho do computador para Windows**
 
 NexusBoost prepara o PC para jogos com uma interface moderna em preto e vermelho. O modo Boost registra o plano de energia atual, ativa alto desempenho e restaura a configuração original ao ser desligado ou quando o aplicativo é fechado.
@@ -36,5 +40,5 @@ Veja o [Manual do Produto](docs/MANUAL.md), a [Arquitetura](docs/ARQUITETURA.md)
 
 ## Segurança
 
-O NexusBoost evita ajustes sem benefício comprovado. Alterações do Boost são registradas e restauradas; aplicativos são fechados normalmente e podem ser reabertos. Overclock não faz parte da versão 1.9.0.
+O NexusBoost evita ajustes sem benefício comprovado. Alterações do Boost são registradas e restauradas; aplicativos são fechados normalmente e podem ser reabertos. Overclock não faz parte da versão 1.9.1.
 
