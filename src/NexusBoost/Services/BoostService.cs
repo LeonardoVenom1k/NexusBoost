@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using NexusBoost.Models;
 
@@ -42,7 +43,7 @@ public sealed partial class BoostService
         {
             var scheme = options.UseHighPerformancePlan && !options.ExtremeMode ? await GetActivePowerSchemeAsync() : null;
             var registryValues = new List<RegistryValueSnapshot>();
-            _snapshot = new SystemSnapshot(scheme, DateTime.Now, registryValues, null, null);
+            _snapshot = new SystemSnapshot(scheme, DateTime.Now, registryValues, null, null, false);
             if (options.UseHighPerformancePlan && !options.ExtremeMode)
                 await RunPowerCfgAsync($"/setactive {HighPerformanceScheme}");
 
@@ -50,13 +51,14 @@ public sealed partial class BoostService
             if (options.DisableGameCapture) ApplyRegistryValues(CaptureValues, registryValues);
             if (options.ExtremeMode) ApplyRegistryValues(ExtremeValues, registryValues);
             var adminSnapshotPath = options.ExtremeMode ? await _adminOptimization.ApplyElevatedAsync() : null;
-            _snapshot = new SystemSnapshot(scheme, DateTime.Now, registryValues, null, adminSnapshotPath);
+            var timerResolutionRaised = options.ExtremeMode && timeBeginPeriod(1) == 0;
+            _snapshot = new SystemSnapshot(scheme, DateTime.Now, registryValues, null, adminSnapshotPath, timerResolutionRaised);
             ProcessPrioritySnapshot? processPriority = null;
             if (options.GameProcessId is int processId)
                 processPriority = ApplyProcessPriority(processId);
 
-            _snapshot = new SystemSnapshot(scheme, DateTime.Now, registryValues, processPriority, adminSnapshotPath);
-            var count = (scheme is null ? 0 : 1) + registryValues.Count + (processPriority is null ? 0 : 1) + (adminSnapshotPath is null ? 0 : 9);
+            _snapshot = new SystemSnapshot(scheme, DateTime.Now, registryValues, processPriority, adminSnapshotPath, timerResolutionRaised);
+            var count = (scheme is null ? 0 : 1) + registryValues.Count + (processPriority is null ? 0 : 1) + (adminSnapshotPath is null ? 0 : 9) + (timerResolutionRaised ? 1 : 0);
             return new(true, $"Boost ativado com {count} otimizações reversíveis.", count);
         }
         catch (Exception ex)
@@ -81,6 +83,7 @@ public sealed partial class BoostService
             foreach (var value in _snapshot.RegistryValues.AsEnumerable().Reverse())
                 RestoreRegistryValue(value);
             RestoreProcessPriority(_snapshot.ProcessPriority);
+            if (_snapshot.TimerResolutionRaised) timeEndPeriod(1);
 
             _snapshot = null;
             return new(true, "Configurações originais restauradas.");
@@ -159,6 +162,12 @@ public sealed partial class BoostService
 
     [GeneratedRegex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")]
     private static partial Regex PowerGuidRegex();
+
+    [DllImport("winmm.dll")]
+    private static extern uint timeBeginPeriod(uint period);
+
+    [DllImport("winmm.dll")]
+    private static extern uint timeEndPeriod(uint period);
 
     private sealed record RegistryChange(string KeyPath, string ValueName, object Value, RegistryValueKind ValueKind);
 }

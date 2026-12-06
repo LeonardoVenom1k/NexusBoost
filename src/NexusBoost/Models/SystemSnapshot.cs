@@ -5,7 +5,8 @@ public sealed record SystemSnapshot(
     DateTime ActivatedAt,
     IReadOnlyList<RegistryValueSnapshot> RegistryValues,
     ProcessPrioritySnapshot? ProcessPriority,
-    string? AdminSnapshotPath);
+    string? AdminSnapshotPath,
+    bool TimerResolutionRaised);
 
 public sealed record RegistryValueSnapshot(string KeyPath, string ValueName, bool Existed, object? Value, Microsoft.Win32.RegistryValueKind ValueKind);
 
