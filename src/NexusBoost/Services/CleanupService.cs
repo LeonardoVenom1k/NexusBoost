@@ -32,6 +32,28 @@ public sealed class CleanupService
         return new CleanupScan(bytes, files);
     });
 
+    public Task<CleanupScan> ScanGamingCachesAsync() => Task.Run(() =>
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string[] roots =
+        [
+            Path.Combine(local, "D3DSCache"),
+            Path.Combine(local, "NVIDIA", "DXCache"),
+            Path.Combine(local, "NVIDIA", "GLCache"),
+            Path.Combine(local, "AMD", "DxCache")
+        ];
+        long bytes = 0;
+        var files = new List<string>();
+        foreach (var root in roots.Where(Directory.Exists))
+            try
+            {
+                foreach (var path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+                    try { var info = new FileInfo(path); bytes += info.Length; files.Add(path); } catch { }
+            }
+            catch { }
+        return new CleanupScan(bytes, files);
+    });
+
     public Task<CleanupResult> CleanAsync(CleanupScan scan) => Task.Run(() =>
     {
         long freed = 0;
