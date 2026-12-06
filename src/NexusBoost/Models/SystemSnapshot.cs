@@ -4,7 +4,8 @@ public sealed record SystemSnapshot(
     string? OriginalPowerScheme,
     DateTime ActivatedAt,
     IReadOnlyList<RegistryValueSnapshot> RegistryValues,
-    ProcessPrioritySnapshot? ProcessPriority);
+    ProcessPrioritySnapshot? ProcessPriority,
+    string? AdminSnapshotPath);
 
 public sealed record RegistryValueSnapshot(string KeyPath, string ValueName, bool Existed, object? Value, Microsoft.Win32.RegistryValueKind ValueKind);
 

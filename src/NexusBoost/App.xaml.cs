@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Threading;
 using MessageBox = System.Windows.MessageBox;
+using NexusBoost.Services;
+using NexusBoost.Views;
 
 namespace NexusBoost;
 
@@ -14,6 +16,29 @@ public partial class App : System.Windows.Application
             WriteCrashLog(args.Exception);
             args.SetObserved();
         };
+    }
+
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        if (e.Args.Length == 2 && e.Args[0] is "--admin-apply" or "--admin-restore")
+        {
+            try
+            {
+                var helper = new AdminOptimizationService();
+                if (e.Args[0] == "--admin-apply") await helper.ApplyAsAdministratorAsync(e.Args[1]);
+                else await helper.RestoreAsAdministratorAsync(e.Args[1]);
+                Shutdown(0);
+            }
+            catch (Exception ex)
+            {
+                WriteCrashLog(ex);
+                Shutdown(1);
+            }
+            return;
+        }
+
+        new MainWindow().Show();
     }
 
     private void App_DispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

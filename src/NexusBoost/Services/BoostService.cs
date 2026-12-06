@@ -8,6 +8,7 @@ namespace NexusBoost.Services;
 public sealed partial class BoostService
 {
     private const string HighPerformanceScheme = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c";
+    private readonly AdminOptimizationService _adminOptimization = new();
     private SystemSnapshot? _snapshot;
 
     public bool IsActive => _snapshot is not null;
@@ -39,21 +40,23 @@ public sealed partial class BoostService
 
         try
         {
-            var scheme = options.UseHighPerformancePlan ? await GetActivePowerSchemeAsync() : null;
+            var scheme = options.UseHighPerformancePlan && !options.ExtremeMode ? await GetActivePowerSchemeAsync() : null;
             var registryValues = new List<RegistryValueSnapshot>();
-            _snapshot = new SystemSnapshot(scheme, DateTime.Now, registryValues, null);
-            if (options.UseHighPerformancePlan)
+            _snapshot = new SystemSnapshot(scheme, DateTime.Now, registryValues, null, null);
+            if (options.UseHighPerformancePlan && !options.ExtremeMode)
                 await RunPowerCfgAsync($"/setactive {HighPerformanceScheme}");
 
             if (options.EnableGameMode) ApplyRegistryValues(GameModeValues, registryValues);
             if (options.DisableGameCapture) ApplyRegistryValues(CaptureValues, registryValues);
             if (options.ExtremeMode) ApplyRegistryValues(ExtremeValues, registryValues);
+            var adminSnapshotPath = options.ExtremeMode ? await _adminOptimization.ApplyElevatedAsync() : null;
+            _snapshot = new SystemSnapshot(scheme, DateTime.Now, registryValues, null, adminSnapshotPath);
             ProcessPrioritySnapshot? processPriority = null;
             if (options.GameProcessId is int processId)
                 processPriority = ApplyProcessPriority(processId);
 
-            _snapshot = new SystemSnapshot(scheme, DateTime.Now, registryValues, processPriority);
-            var count = (scheme is null ? 0 : 1) + registryValues.Count + (processPriority is null ? 0 : 1);
+            _snapshot = new SystemSnapshot(scheme, DateTime.Now, registryValues, processPriority, adminSnapshotPath);
+            var count = (scheme is null ? 0 : 1) + registryValues.Count + (processPriority is null ? 0 : 1) + (adminSnapshotPath is null ? 0 : 9);
             return new(true, $"Boost ativado com {count} otimizações reversíveis.", count);
         }
         catch (Exception ex)
@@ -71,6 +74,9 @@ public sealed partial class BoostService
         {
             if (!string.IsNullOrWhiteSpace(_snapshot.OriginalPowerScheme))
                 await RunPowerCfgAsync($"/setactive {_snapshot.OriginalPowerScheme}");
+
+            if (!string.IsNullOrWhiteSpace(_snapshot.AdminSnapshotPath))
+                await _adminOptimization.RestoreElevatedAsync(_snapshot.AdminSnapshotPath);
 
             foreach (var value in _snapshot.RegistryValues.AsEnumerable().Reverse())
                 RestoreRegistryValue(value);
