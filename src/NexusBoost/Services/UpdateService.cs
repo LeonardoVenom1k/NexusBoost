@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -18,7 +19,13 @@ public sealed class UpdateService
     {
         var slug = NormalizeRepository(repository);
         if (slug is null) return null;
-        using var response = await Client.GetAsync($"https://api.github.com/repos/{slug}/releases/latest");
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{slug}/releases/latest");
+        request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+        using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            throw new HttpRequestException("O repositório ainda não possui uma versão pública.", null, response.StatusCode);
+        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
+            throw new HttpRequestException("O GitHub limitou temporariamente as verificações. Aguarde alguns minutos e tente novamente.", null, response.StatusCode);
         response.EnsureSuccessStatusCode();
         await using var stream = await response.Content.ReadAsStreamAsync();
         var release = await JsonSerializer.DeserializeAsync<GitHubRelease>(stream, JsonOptions())
@@ -103,7 +110,7 @@ public sealed class UpdateService
         var match = Regex.Match(value, @"(?:https?://github\.com/)?(?<slug>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$", RegexOptions.IgnoreCase);
         return match.Success ? match.Groups["slug"].Value.EndsWith(".git", StringComparison.OrdinalIgnoreCase) ? match.Groups["slug"].Value[..^4] : match.Groups["slug"].Value : null;
     }
-    private static HttpClient CreateClient() { var client = new HttpClient(); client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("NexusBoost", "1.0")); client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json")); return client; }
+    private static HttpClient CreateClient() { var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) }; client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("NexusBoost", "1.9.0")); client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json")); return client; }
     private static JsonSerializerOptions JsonOptions() => new() { PropertyNameCaseInsensitive = true };
     private sealed record GitHubRelease([property: System.Text.Json.Serialization.JsonPropertyName("tag_name")] string TagName, [property: System.Text.Json.Serialization.JsonPropertyName("assets")] IReadOnlyList<GitHubAsset> Assets);
     private sealed record GitHubAsset([property: System.Text.Json.Serialization.JsonPropertyName("name")] string Name, [property: System.Text.Json.Serialization.JsonPropertyName("browser_download_url")] string DownloadUrl, [property: System.Text.Json.Serialization.JsonPropertyName("digest")] string? Digest);

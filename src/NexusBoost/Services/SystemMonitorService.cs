@@ -8,7 +8,14 @@ public sealed class SystemMonitorService : IDisposable
     private ulong _previousIdle;
     private ulong _previousKernel;
     private ulong _previousUser;
-    private readonly Computer _computer = new() { IsCpuEnabled = true, IsGpuEnabled = true };
+    private readonly Computer _computer = new()
+    {
+        IsCpuEnabled = true,
+        IsGpuEnabled = true,
+        IsMotherboardEnabled = true,
+        IsControllerEnabled = true,
+        IsMemoryEnabled = true
+    };
 
     public SystemMonitorService() => _computer.Open();
 
@@ -37,11 +44,11 @@ public sealed class SystemMonitorService : IDisposable
         double? cpu = null;
         double? gpu = null;
         double? gpuLoad = null;
-        foreach (var hardware in _computer.Hardware)
+        foreach (var hardware in EnumerateHardware(_computer.Hardware))
         {
-            hardware.Update();
-            foreach (var subHardware in hardware.SubHardware) subHardware.Update();
-            var temperatures = hardware.Sensors.Concat(hardware.SubHardware.SelectMany(s => s.Sensors))
+            try { hardware.Update(); }
+            catch { continue; }
+            var temperatures = hardware.Sensors
                 .Where(s => s.SensorType == SensorType.Temperature && s.Value.HasValue && s.Value.Value > 0)
                 .Select(s => (double)s.Value!.Value)
                 .ToList();
@@ -55,6 +62,15 @@ public sealed class SystemMonitorService : IDisposable
             }
         }
         return (cpu, gpu, gpuLoad);
+    }
+
+    private static IEnumerable<IHardware> EnumerateHardware(IEnumerable<IHardware> hardware)
+    {
+        foreach (var item in hardware)
+        {
+            yield return item;
+            foreach (var child in EnumerateHardware(item.SubHardware)) yield return child;
+        }
     }
 
     public void Dispose() => _computer.Close();

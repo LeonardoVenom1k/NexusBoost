@@ -5,7 +5,7 @@ namespace NexusBoost.Services;
 
 public sealed class SystemDiagnosticService
 {
-    public async Task<SystemDiagnosticReport> AnalyzeAsync(PcInformation pc)
+    public async Task<SystemDiagnosticReport> AnalyzeAsync(PcInformation pc, SystemMetrics metrics)
     {
         var findings = new List<DiagnosticFinding>();
         var powerPlan = await ReadPowerPlanAsync();
@@ -15,6 +15,8 @@ public sealed class SystemDiagnosticService
         var freePercent = drive.TotalSize == 0 ? 0 : drive.AvailableFreeSpace * 100d / drive.TotalSize;
         findings.Add(new("Espaço livre", $"{freePercent:0}% no disco do sistema", freePercent < 10 ? DiagnosticLevel.Warning : DiagnosticLevel.Good));
         findings.Add(new("Memória instalada", $"{pc.InstalledMemoryGb:0.#} GB", pc.InstalledMemoryGb < 16 ? DiagnosticLevel.Info : DiagnosticLevel.Good));
+        var thermalAvailable = metrics.CpuTemperature.HasValue || metrics.GpuTemperature.HasValue;
+        findings.Add(new("Sensores térmicos", thermalAvailable ? "Leitura disponível" : "Não expostos pelo hardware/driver", thermalAvailable ? DiagnosticLevel.Good : DiagnosticLevel.Info));
 
         var startupCount = CountStartupEntries();
         findings.Add(new("Inicialização", $"{startupCount} item(ns) configurado(s)", startupCount > 12 ? DiagnosticLevel.Warning : DiagnosticLevel.Good));
