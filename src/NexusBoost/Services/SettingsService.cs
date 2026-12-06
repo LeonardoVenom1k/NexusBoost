@@ -66,6 +66,7 @@ public sealed class UserSettings
     public bool AutoDetectSelectedGame { get; set; }
     public bool ThermalProtection { get; set; } = true;
     public int MaximumTemperatureC { get; set; } = 92;
+    public string OverlayHotkey { get; set; } = "F1";
     public string SelectedGameName { get; set; } = string.Empty;
     public List<string> ProtectedProcesses { get; set; } = ["discord", "steam", "explorer"];
     public List<string> AutoCloseProcesses { get; set; } = [];

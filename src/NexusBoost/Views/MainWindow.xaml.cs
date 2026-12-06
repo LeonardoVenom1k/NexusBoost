@@ -4,13 +4,18 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Windows.Threading;
+using System.Windows.Interop;
+using System.Runtime.InteropServices;
 using NexusBoost.Services;
 using NexusBoost.Models;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
 using Brush = System.Windows.Media.Brush;
 using Button = System.Windows.Controls.Button;
+using ComboBox = System.Windows.Controls.ComboBox;
+using Panel = System.Windows.Controls.Panel;
 using Color = System.Windows.Media.Color;
 using ColorConverter = System.Windows.Media.ColorConverter;
 using MessageBox = System.Windows.MessageBox;
@@ -30,6 +35,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _timer;
     private readonly DispatcherTimer _cleanupTimer;
     private readonly Forms.NotifyIcon _trayIcon;
+    private readonly GameOverlayWindow _gameOverlay;
     private UserSettings _settings = new();
     private CleanupScan? _scan;
     private CleanupTarget? _cleanupTarget;
@@ -40,11 +46,20 @@ public partial class MainWindow : Window
     private bool _autoBoostManaged;
     private bool _thermalRestoring;
     private bool _thermalBlockedGame;
+    private string? _overlayNotificationGame;
+    private DateTime _overlayNoticeUntilUtc;
+    private bool _telemetryOverlayVisible;
+    private HwndSource? _windowSource;
+    private ComboBox _overlayHotkeyCombo = null!;
+    private const int OverlayHotkeyId = 0x4E42;
+    private const int WmHotkey = 0x0312;
     private readonly Queue<SystemMetrics> _metricHistory = new();
 
     public MainWindow()
     {
         InitializeComponent();
+        CreateOverlayHotkeyControl();
+        _gameOverlay = new GameOverlayWindow();
         CleanButton.Style = (Style)FindResource("Ghost");
         CleanButton.Content = "LIMPAR SELEÇÃO";
         _settings = _settingsService.Load();
@@ -73,6 +88,7 @@ public partial class MainWindow : Window
             await RunScheduledCleanupIfDueAsync();
             await CheckForUpdatesAsync();
         };
+        SourceInitialized += (_, _) => RegisterOverlayHotkey();
     }
 
     private void UpdateMetrics()
@@ -83,7 +99,7 @@ public partial class MainWindow : Window
         DiskText.Text = $"{value.Disk:0}%"; DiskBar.Value = value.Disk;
         var cpuTemp = value.CpuTemperature is double cpu ? $"{cpu:0}°" : "--°";
         var gpuTemp = value.GpuTemperature is double gpu ? $"{gpu:0}°" : "--°";
-        TemperatureText.Text = $"CPU {cpuTemp}  •  GPU {gpuTemp}";
+        TemperatureText.Text = value.CpuTemperature.HasValue || value.GpuTemperature.HasValue ? $"CPU {cpuTemp}  •  GPU {gpuTemp}" : "Sensores indisponíveis";
         var hottest = Math.Max(value.CpuTemperature ?? 0, value.GpuTemperature ?? 0);
         TemperatureText.Foreground = hottest >= 90 ? (Brush)FindResource("Red") : hottest >= 80 ? System.Windows.Media.Brushes.Orange : (Brush)FindResource("Text");
         BottleneckText.Text = BuildBottleneckText(value);
@@ -97,6 +113,8 @@ public partial class MainWindow : Window
             var peakTemperature = temperatures.Count == 0 ? "indisponível" : $"{temperatures.Max():0} °C";
             PerformanceHistoryText.Text = $"Últimos 5 min: CPU média {averageCpu:0}%  •  RAM média {averageMemory:0}%  •  pico térmico {peakTemperature}";
         }
+        UpdatePerformanceCharts();
+        UpdateGameOverlay(value);
         if (_settings.ThermalProtection && _boost.IsActive && hottest >= _settings.MaximumTemperatureC && !_thermalRestoring)
             _ = RestoreForTemperatureAsync(hottest);
         UptimeText.Text = TimeSpan.FromMilliseconds(Environment.TickCount64).ToString(@"d\.hh\:mm\:ss");
@@ -104,9 +122,9 @@ public partial class MainWindow : Window
 
     private async void BoostButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!_boost.IsActive && _settings.ExtremeMode && MessageBox.Show(
+        if (!_boost.IsActive && _settings.ExtremeMode && NotificationService.Show(
             "O Modo Extremo solicitará permissão de administrador para aplicar energia máxima, desligar Power Throttling, priorizar jogos e pausar SysMain e indexação. Tudo será restaurado ao desligar o Boost. Deseja continuar?",
-            "Ativar Modo Extremo", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            "Ativar Modo Extremo", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         BoostButton.IsEnabled = false;
         OptimizationResult result;
         if (_boost.IsActive)
@@ -123,7 +141,7 @@ public partial class MainWindow : Window
         BoostButton.IsEnabled = true;
         if (!result.Success)
         {
-            MessageBox.Show(result.Message, "NexusBoost", MessageBoxButton.OK, MessageBoxImage.Warning);
+            NotificationService.Show(result.Message, "NexusBoost");
             return;
         }
         RefreshBoostState();
@@ -140,7 +158,7 @@ public partial class MainWindow : Window
         HealthText.Foreground = active ? (Brush)FindResource("Green") : (Brush)FindResource("Text");
         GameProcessCombo.IsEnabled = !active;
         if (active) BeginStoryboard((System.Windows.Media.Animation.Storyboard)FindResource("Pulse"));
-        else PulseRing.Opacity = 0.22;
+        else { PulseRing.Opacity = 0.22; _gameOverlay.Hide(); }
     }
 
     private async void ScanButton_Click(object sender, RoutedEventArgs e)
@@ -163,7 +181,7 @@ public partial class MainWindow : Window
         var description = _cleanupTarget == CleanupTarget.TemporaryFiles
             ? "arquivos temporários sem uso há mais de 7 dias"
             : "arquivos de cache gráfico do DirectX, NVIDIA e AMD";
-        if (MessageBox.Show($"Remover {_scan.Files.Count:N0} {description} e liberar até {FormatBytes(_scan.Bytes)}?", "Confirmar limpeza", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (NotificationService.Show($"Remover {_scan.Files.Count:N0} {description} e liberar até {FormatBytes(_scan.Bytes)}?", "Confirmar limpeza", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         CleanButton.IsEnabled = false;
         var result = await _cleanup.CleanAsync(_scan);
         CleanupText.Text = $"{FormatBytes(result.BytesFreed)} liberados em {result.FilesDeleted:N0} arquivos.";
@@ -219,7 +237,7 @@ public partial class MainWindow : Window
     private async void SystemDiagnostic_Click(object sender, RoutedEventArgs e)
     {
         DiagnosticText.Text = "Analisando energia, armazenamento e inicialização…";
-        var report = await _diagnostics.AnalyzeAsync(_monitor.ReadPcInformation());
+        var report = await _diagnostics.AnalyzeAsync(_monitor.ReadPcInformation(), _monitor.Read());
         DiagnosticText.Text = $"{report.Summary}\n{report.Details}";
     }
 
@@ -243,10 +261,11 @@ public partial class MainWindow : Window
 
     private void Nav_Click(object sender, RoutedEventArgs e)
     {
-        NavDashboard.Tag = NavTools.Tag = NavSettings.Tag = null;
+        NavDashboard.Tag = NavPerformance.Tag = NavTools.Tag = NavSettings.Tag = null;
         if (sender is not Button button) return;
         button.Tag = "active";
-        MainTabs.SelectedIndex = button.Name switch { "NavTools" => 1, "NavSettings" => 2, _ => 0 };
+        MainTabs.SelectedIndex = button.Name switch { "NavTools" => 1, "NavPerformance" => 2, "NavSettings" => 3, _ => 0 };
+        if (button.Name == "NavPerformance") Dispatcher.BeginInvoke(UpdatePerformanceCharts, DispatcherPriority.Loaded);
     }
 
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -291,9 +310,7 @@ public partial class MainWindow : Window
     {
         ShowInTaskbar = false;
         Hide();
-        _trayIcon.BalloonTipTitle = "NexusBoost continua ativo";
-        _trayIcon.BalloonTipText = _boost.IsActive ? "O Boost permanece ligado. Use o ícone da bandeja para reabrir ou sair." : "Use o ícone da bandeja para reabrir ou sair.";
-        _trayIcon.ShowBalloonTip(2200);
+        NotificationService.ShowToast("NexusBoost continua ativo", _boost.IsActive ? "O Boost permanece ligado. Use o ícone da bandeja para reabrir ou sair." : "Use o ícone da bandeja para reabrir ou sair.");
     }
 
     private void ShowFromTray()
@@ -314,7 +331,7 @@ public partial class MainWindow : Window
             var result = await _boost.RestoreAsync();
             if (!result.Success)
             {
-                MessageBox.Show(result.Message, "NexusBoost", MessageBoxButton.OK, MessageBoxImage.Warning);
+                NotificationService.Show(result.Message, "NexusBoost");
                 return;
             }
         }
@@ -353,6 +370,7 @@ public partial class MainWindow : Window
         AutoDetectGameCheck.IsChecked = _settings.AutoDetectSelectedGame;
         ThermalProtectionCheck.IsChecked = _settings.ThermalProtection;
         TemperatureLimitCombo.SelectedIndex = _settings.MaximumTemperatureC switch { 85 => 0, 88 => 1, 90 => 2, 95 => 4, _ => 3 };
+        _overlayHotkeyCombo.SelectedIndex = Math.Clamp(ParseFunctionKey(_settings.OverlayHotkey) - 1, 0, 11);
         ProtectedProcessesText.Text = string.Join(", ", _settings.ProtectedProcesses);
         AutomaticUpdatesCheck.IsChecked = _settings.AutomaticUpdates;
         GitHubRepositoryText.Text = _settings.GitHubRepository;
@@ -360,11 +378,23 @@ public partial class MainWindow : Window
         _loadingSettings = false;
     }
 
+    private void CreateOverlayHotkeyControl()
+    {
+        if (AnimationCheck.Parent is not Panel panel) return;
+        panel.Children.Add(new TextBlock { Text = "Tecla do monitor durante o jogo", Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 18, 0, 7) });
+        _overlayHotkeyCombo = new ComboBox { Style = (Style)FindResource("DarkCombo") };
+        for (var key = 1; key <= 12; key++) _overlayHotkeyCombo.Items.Add($"F{key}");
+        _overlayHotkeyCombo.SelectionChanged += Settings_Changed;
+        panel.Children.Add(_overlayHotkeyCombo);
+        panel.Children.Add(new TextBlock { Text = "F1 por padrão. Mostra ou oculta CPU, GPU, RAM e temperatura. FPS é exibido apenas quando houver uma fonte compatível.", Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0, 7, 0, 0) });
+    }
+
     private void Settings_Changed(object sender, RoutedEventArgs e)
     {
         if (_loadingSettings || StartWithWindowsCheck is null) return;
         var previousStartup = _settings.StartWithWindows;
         var previousCleanup = _settings.AutomaticCleanup;
+        var previousHotkey = _settings.OverlayHotkey;
         var startup = StartWithWindowsCheck.IsChecked == true;
         if (startup != previousStartup && !_settingsService.SetStartWithWindows(startup))
         {
@@ -386,12 +416,14 @@ public partial class MainWindow : Window
         _settings.AutoDetectSelectedGame = AutoDetectGameCheck.IsChecked == true;
         _settings.ThermalProtection = ThermalProtectionCheck.IsChecked == true;
         _settings.MaximumTemperatureC = TemperatureLimitCombo.SelectedItem is ComboBoxItem temperature && int.TryParse(temperature.Tag?.ToString(), out var maximum) ? maximum : 92;
+        _settings.OverlayHotkey = _overlayHotkeyCombo.SelectedItem?.ToString() ?? "F1";
         _settings.ProtectedProcesses = ProtectedProcessesText.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         _settings.AutomaticUpdates = AutomaticUpdatesCheck.IsChecked == true;
         _settings.GitHubRepository = GitHubRepositoryText.Text.Trim();
         _settings.CleanupIntervalHours = CleanupIntervalCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out var hours) ? hours : 24;
         if (!previousCleanup && _settings.AutomaticCleanup) _settings.LastCleanupUtc = DateTime.UtcNow;
         _settingsService.Save(_settings);
+        if (!string.Equals(previousHotkey, _settings.OverlayHotkey, StringComparison.OrdinalIgnoreCase)) RegisterOverlayHotkey();
         SettingsStatusText.Text = "Preferências salvas.";
         AnimationCheck_Changed(sender, e);
     }
@@ -484,7 +516,7 @@ public partial class MainWindow : Window
             RefreshBoostState();
             _autoBoostManaged = false;
             _thermalBlockedGame = true;
-            MessageBox.Show($"O Boost foi restaurado porque a temperatura atingiu {temperature:0} °C.", "Proteção térmica", MessageBoxButton.OK, MessageBoxImage.Warning);
+            NotificationService.Show($"O Boost foi restaurado porque a temperatura atingiu {temperature:0} °C.", "Proteção térmica");
         }
         _thermalRestoring = false;
     }
@@ -496,6 +528,97 @@ public partial class MainWindow : Window
         if (value.GpuLoad >= 93) return "Limite provável: placa de vídeo";
         if (value.Cpu >= 93 && (value.GpuLoad ?? 0) < 85) return "Limite provável: processador";
         return "Sistema sem gargalo evidente";
+    }
+
+    private void UpdatePerformanceCharts()
+    {
+        if (_metricHistory.Count == 0 || CpuChartCanvas is null) return;
+        var samples = _metricHistory.ToArray();
+        SetChartPoints(CpuChartLine, CpuChartCanvas, samples.Select(m => m.Cpu), 0, 100);
+        SetChartPoints(MemoryChartLine, MemoryChartCanvas, samples.Select(m => m.Memory), 0, 100);
+        SetChartPoints(GpuChartLine, GpuChartCanvas, samples.Where(m => m.GpuLoad.HasValue).Select(m => m.GpuLoad!.Value), 0, 100);
+        var temperatures = samples.SelectMany(m => new[] { m.CpuTemperature, m.GpuTemperature }).Where(v => v.HasValue).Select(v => v!.Value).ToArray();
+        SetChartPoints(TemperatureChartLine, TemperatureChartCanvas, temperatures, 30, 100);
+
+        ChartCpuAverageText.Text = $"{samples.Average(m => m.Cpu):0}%";
+        var gpuSamples = samples.Where(m => m.GpuLoad.HasValue).Select(m => m.GpuLoad!.Value).ToArray();
+        ChartGpuAverageText.Text = gpuSamples.Length == 0 ? "--%" : $"{gpuSamples.Average():0}%";
+        ChartTemperaturePeakText.Text = temperatures.Length == 0 ? "--°" : $"{temperatures.Max():0}°";
+        var gameName = CurrentGameName();
+        ChartGameStatusText.Text = _boost.IsActive && IsProcessRunning(gameName) ? $"{gameName} priorizado" : "Aguardando jogo";
+    }
+
+    private static void SetChartPoints(Polyline line, Canvas canvas, IEnumerable<double> source, double minimum, double maximum)
+    {
+        var values = source.TakeLast(200).ToArray();
+        if (values.Length < 2 || canvas.ActualWidth <= 1 || canvas.ActualHeight <= 1) { line.Points.Clear(); return; }
+        var points = new PointCollection(values.Length);
+        for (var i = 0; i < values.Length; i++)
+        {
+            var x = i * canvas.ActualWidth / (values.Length - 1);
+            var normalized = (Math.Clamp(values[i], minimum, maximum) - minimum) / (maximum - minimum);
+            points.Add(new System.Windows.Point(x, canvas.ActualHeight * (1 - normalized)));
+        }
+        line.Points = points;
+    }
+
+    private void UpdateGameOverlay(SystemMetrics metrics)
+    {
+        var gameName = CurrentGameName();
+        if (!_boost.IsActive || !IsProcessRunning(gameName)) { _gameOverlay.Hide(); _overlayNotificationGame = null; _telemetryOverlayVisible = false; return; }
+        if (!gameName.Equals(_overlayNotificationGame, StringComparison.OrdinalIgnoreCase))
+        {
+            NotificationService.Play();
+            _overlayNotificationGame = gameName;
+            _overlayNoticeUntilUtc = DateTime.UtcNow.AddSeconds(4);
+        }
+        _gameOverlay.Update(gameName, metrics);
+        if (_telemetryOverlayVisible || DateTime.UtcNow < _overlayNoticeUntilUtc) _gameOverlay.ShowWithoutActivation();
+        else _gameOverlay.Hide();
+    }
+
+    private void RegisterOverlayHotkey()
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == IntPtr.Zero) return;
+        UnregisterHotKey(handle, OverlayHotkeyId);
+        _windowSource ??= HwndSource.FromHwnd(handle);
+        _windowSource.RemoveHook(WindowMessageHook);
+        _windowSource.AddHook(WindowMessageHook);
+        var key = ParseFunctionKey(_settings.OverlayHotkey);
+        if (!RegisterHotKey(handle, OverlayHotkeyId, 0, (uint)(0x6F + key)))
+            SettingsStatusText.Text = $"A tecla F{key} já está sendo usada por outro aplicativo.";
+    }
+
+    private IntPtr WindowMessageHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (message != WmHotkey || wParam.ToInt32() != OverlayHotkeyId) return IntPtr.Zero;
+        handled = true;
+        var gameName = CurrentGameName();
+        if (!_boost.IsActive || !IsProcessRunning(gameName))
+        {
+            NotificationService.ShowToast("NexusBoost", "Ative o Boost e abra o jogo selecionado para usar o monitor.");
+            return IntPtr.Zero;
+        }
+        _telemetryOverlayVisible = !_telemetryOverlayVisible;
+        if (_telemetryOverlayVisible) _gameOverlay.ShowWithoutActivation();
+        else _gameOverlay.Hide();
+        return IntPtr.Zero;
+    }
+
+    private static int ParseFunctionKey(string? value) => int.TryParse(value?.TrimStart('F', 'f'), out var key) && key is >= 1 and <= 12 ? key : 1;
+
+    private static bool IsProcessRunning(string? processName)
+    {
+        if (string.IsNullOrWhiteSpace(processName)) return false;
+        try
+        {
+            var processes = Process.GetProcessesByName(processName);
+            var running = processes.Length > 0;
+            foreach (var process in processes) process.Dispose();
+            return running;
+        }
+        catch { return false; }
     }
 
     private async Task RunScheduledCleanupIfDueAsync()
@@ -510,9 +633,9 @@ public partial class MainWindow : Window
         SettingsStatusText.Text = $"Limpeza automática concluída: {FormatBytes(result.BytesFreed)} liberados.";
     }
 
-    private async Task CheckForUpdatesAsync()
+    private async Task CheckForUpdatesAsync(bool manual = false)
     {
-        if (!_settings.AutomaticUpdates || string.IsNullOrWhiteSpace(_settings.GitHubRepository)) return;
+        if ((!manual && !_settings.AutomaticUpdates) || string.IsNullOrWhiteSpace(_settings.GitHubRepository)) return;
         try
         {
             SettingsStatusText.Text = "Verificando atualizações no GitHub…";
@@ -529,10 +652,21 @@ public partial class MainWindow : Window
         {
             SettingsStatusText.Text = "Canal oficial configurado; nenhum Release público foi encontrado.";
         }
+        catch (System.Net.Http.HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.TooManyRequests)
+        {
+            SettingsStatusText.Text = "O GitHub limitou as consultas temporariamente. Use Abrir versões ou tente novamente mais tarde.";
+        }
         catch (Exception ex)
         {
             SettingsStatusText.Text = $"Atualização não concluída: {ex.Message}";
         }
+    }
+
+    private async void CheckUpdatesButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button button) button.IsEnabled = false;
+        await CheckForUpdatesAsync(manual: true);
+        if (sender is Button finishedButton) finishedButton.IsEnabled = true;
     }
 
     private void OpenReleases_Click(object sender, RoutedEventArgs e)
@@ -549,9 +683,19 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle != IntPtr.Zero) UnregisterHotKey(handle, OverlayHotkeyId);
+        _windowSource?.RemoveHook(WindowMessageHook);
+        _gameOverlay.Close();
         _monitor.Dispose();
         base.OnClosed(e);
     }
+
+    [DllImport("user32.dll")]
+    private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint virtualKey);
+
+    [DllImport("user32.dll")]
+    private static extern bool UnregisterHotKey(IntPtr window, int id);
 
     private static string FormatBytes(long bytes)
     {

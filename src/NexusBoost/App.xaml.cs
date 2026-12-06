@@ -54,7 +54,7 @@ public partial class App : System.Windows.Application
     private void App_DispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         var log = WriteCrashLog(e.Exception);
-        MessageBox.Show($"O NexusBoost encontrou um problema e registrou os detalhes em:\n{log}", "NexusBoost", MessageBoxButton.OK, MessageBoxImage.Error);
+        NotificationService.Show($"O NexusBoost encontrou um problema e registrou os detalhes em:\n{log}", "NexusBoost");
         e.Handled = true;
         Shutdown(-1);
     }
