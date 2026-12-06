@@ -32,6 +32,7 @@ public partial class MainWindow : Window
     private readonly Forms.NotifyIcon _trayIcon;
     private UserSettings _settings = new();
     private CleanupScan? _scan;
+    private CleanupTarget? _cleanupTarget;
     private IReadOnlyList<ProcessSuggestion> _backgroundApps = [];
     private readonly List<ClosedApplication> _closedApps = [];
     private bool _allowClose;
@@ -44,6 +45,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        CleanButton.Style = (Style)FindResource("Ghost");
+        CleanButton.Content = "LIMPAR SELEÇÃO";
         _settings = _settingsService.Load();
         LoadSettingsIntoControls();
         OsText.Text = Environment.OSVersion.Version.Build >= 22000 ? "Windows 11" : "Windows 10";
@@ -143,21 +146,29 @@ public partial class MainWindow : Window
     private async void ScanButton_Click(object sender, RoutedEventArgs e)
     {
         ScanButton.IsEnabled = false;
+        CleanButton.IsEnabled = false;
+        _scan = null;
+        _cleanupTarget = null;
         CleanupText.Text = "Analisando arquivos temporários antigos…";
         _scan = await _cleanup.ScanAsync();
-        CleanupText.Text = $"{FormatBytes(_scan.Bytes)} em {_scan.Files.Count:N0} arquivos podem ser removidos.";
+        _cleanupTarget = CleanupTarget.TemporaryFiles;
+        CleanupText.Text = $"Temporários antigos selecionados: {FormatBytes(_scan.Bytes)} em {_scan.Files.Count:N0} arquivo(s).";
         CleanButton.IsEnabled = _scan.Files.Count > 0;
         ScanButton.IsEnabled = true;
     }
 
     private async void CleanButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_scan is null) return;
-        if (MessageBox.Show($"Remover {_scan.Files.Count:N0} arquivos temporários com mais de 7 dias?", "Confirmar limpeza", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (_scan is null || _cleanupTarget is null) return;
+        var description = _cleanupTarget == CleanupTarget.TemporaryFiles
+            ? "arquivos temporários sem uso há mais de 7 dias"
+            : "arquivos de cache gráfico do DirectX, NVIDIA e AMD";
+        if (MessageBox.Show($"Remover {_scan.Files.Count:N0} {description} e liberar até {FormatBytes(_scan.Bytes)}?", "Confirmar limpeza", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         CleanButton.IsEnabled = false;
         var result = await _cleanup.CleanAsync(_scan);
         CleanupText.Text = $"{FormatBytes(result.BytesFreed)} liberados em {result.FilesDeleted:N0} arquivos.";
         _scan = null;
+        _cleanupTarget = null;
     }
 
     private void SuggestionsButton_Click(object sender, RoutedEventArgs e)
@@ -220,9 +231,13 @@ public partial class MainWindow : Window
 
     private async void ScanGamingCaches_Click(object sender, RoutedEventArgs e)
     {
+        CleanButton.IsEnabled = false;
+        _scan = null;
+        _cleanupTarget = null;
         CleanupText.Text = "Analisando caches gráficos…";
         _scan = await _cleanup.ScanGamingCachesAsync();
-        CleanupText.Text = $"Caches gráficos: {FormatBytes(_scan.Bytes)} em {_scan.Files.Count:N0} arquivos.";
+        _cleanupTarget = CleanupTarget.GraphicsCaches;
+        CleanupText.Text = $"Caches gráficos selecionados: {FormatBytes(_scan.Bytes)} em {_scan.Files.Count:N0} arquivo(s).";
         CleanButton.IsEnabled = _scan.Files.Count > 0;
     }
 
@@ -381,9 +396,9 @@ public partial class MainWindow : Window
         AnimationCheck_Changed(sender, e);
     }
 
-    private BoostOptions CreateBoostOptions()
+    private BoostOptions CreateBoostOptions(int? detectedGameProcessId = null)
     {
-        var gameId = GameProcessCombo.SelectedItem is GameProcessItem game ? game.ProcessId : (int?)null;
+        var gameId = detectedGameProcessId ?? (GameProcessCombo.SelectedItem is GameProcessItem game ? game.ProcessId : (int?)null);
         return new(_settings.UseHighPerformancePlan, _settings.EnableGameMode, _settings.DisableGameCapture, _settings.ExtremeMode, gameId);
     }
 
@@ -413,13 +428,14 @@ public partial class MainWindow : Window
         if (!_settings.AutoDetectSelectedGame || string.IsNullOrWhiteSpace(_settings.SelectedGameName)) return;
         var processes = Process.GetProcessesByName(_settings.SelectedGameName);
         var running = processes.Length > 0;
+        var detectedProcessId = processes.FirstOrDefault()?.Id;
         foreach (var process in processes) process.Dispose();
         if (!running) _thermalBlockedGame = false;
         if (_thermalBlockedGame) return;
         if (running && !_boost.IsActive)
         {
             await CloseProfileAppsAsync();
-            var result = await _boost.ActivateAsync(CreateBoostOptions());
+            var result = await _boost.ActivateAsync(CreateBoostOptions(detectedProcessId));
             if (result.Success) { _autoBoostManaged = true; RefreshBoostState(); }
             else ReopenClosedApps();
         }
@@ -547,6 +563,8 @@ public partial class MainWindow : Window
 }
 
 public sealed record GameProcessItem(int ProcessId, string DisplayName);
+
+internal enum CleanupTarget { TemporaryFiles, GraphicsCaches }
 
 internal sealed class DarkTrayRenderer : Forms.ToolStripProfessionalRenderer
 {
