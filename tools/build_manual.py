@@ -132,7 +132,7 @@ def build():
     subtitle = doc.add_paragraph(); subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
     set_font(subtitle.add_run("Central de desempenho do computador"), "Aptos Display", 15, RED, True)
     meta = doc.add_paragraph(); meta.alignment = WD_ALIGN_PARAGRAPH.CENTER; meta.paragraph_format.space_before = Pt(20)
-    set_font(meta.add_run("Versão 1.8.0, Windows 10 e 11, dezembro de 2026"), size=9, color=GRAY)
+    set_font(meta.add_run("Versão 1.8.1, Windows 10 e 11, dezembro de 2026"), size=9, color=GRAY)
     doc.add_page_break()
 
     add_heading(doc, "Sumário", 1)
@@ -183,7 +183,7 @@ def build():
     add_table(doc, ["Configuração", "Comportamento"], [("Plano de alto desempenho", "Evita economia agressiva de energia durante a partida."), ("Modo de Jogo", "Orienta o Windows a priorizar a experiência do jogo."), ("Captura em segundo plano", "É pausada durante o Boost para reduzir trabalho desnecessário."), ("Modo Extremo", "Aplica energia máxima e ajustes administrativos reversíveis."), ("Atualizações", "Consulta o Release mais recente do repositório configurado."), ("Iniciar com o Windows", "Abre o NexusBoost quando o usuário entra na conta."), ("Limpeza programada", "Remove temporários antigos quando o intervalo vencer.")])
     add_heading(doc, "Atualização automática", 2)
     add_body(doc, "O canal oficial LeonardoVenom1k/NexusBoost já vem configurado. O botão Abrir versões acessa a página de Releases. Quando houver uma versão mais recente, o aplicativo baixa o executável, valida o SHA-256 quando disponível, mantém um backup temporário, substitui a versão atual e abre a nova.")
-    add_body(doc, "A versão 1.8.0 não executa overclock. Frequência, tensão, potência e ventoinhas permanecem sob controle do hardware, BIOS e ferramentas do fabricante.", "Overclock. ")
+    add_body(doc, "A versão 1.8.1 não executa overclock. Frequência, tensão, potência e ventoinhas permanecem sob controle do hardware, BIOS e ferramentas do fabricante.", "Overclock. ")
     add_heading(doc, "Diagnóstico de rede e caches", 2)
     add_body(doc, "O teste de rede envia seis consultas para o servidor configurado e informa ping médio, jitter e perda de pacotes. A ferramenta não altera DNS nem promete reduzir a rota da operadora. A limpeza de caches abrange DirectX, NVIDIA e AMD e exige confirmação antes da exclusão.")
     add_body(doc, "A limpeza programada oferece intervalos de 6 a 168 horas. Preferências e datas são gravadas somente no perfil local do usuário.", "Automação. ")

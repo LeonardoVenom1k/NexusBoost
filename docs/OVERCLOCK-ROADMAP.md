@@ -1,6 +1,6 @@
 # Avaliação de overclock
 
-## Decisão para a versão 1.8.0
+## Decisão para a versão 1.8.1
 
 O NexusBoost não altera frequência, tensão, limite de potência ou curva de ventoinha. Essas operações dependem do modelo exato do processador, placa-mãe, BIOS, placa de vídeo, refrigeração e ferramentas do fabricante. Um perfil genérico não seria seguro.
 

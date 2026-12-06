@@ -33,5 +33,5 @@ Veja o [Manual do Produto](docs/MANUAL.md), a [Arquitetura](docs/ARQUITETURA.md)
 
 ## Segurança
 
-O NexusBoost evita ajustes sem benefício comprovado. Alterações do Boost são registradas e restauradas; aplicativos são fechados normalmente e podem ser reabertos. Overclock não faz parte da versão 1.8.0.
+O NexusBoost evita ajustes sem benefício comprovado. Alterações do Boost são registradas e restauradas; aplicativos são fechados normalmente e podem ser reabertos. Overclock não faz parte da versão 1.8.1.
 
