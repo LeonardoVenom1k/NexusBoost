@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private readonly SettingsService _settingsService = new();
     private readonly UpdateService _updateService = new();
     private readonly NetworkDiagnosticService _network = new();
+    private readonly SystemDiagnosticService _diagnostics = new();
     private readonly DispatcherTimer _timer;
     private readonly DispatcherTimer _cleanupTimer;
     private readonly Forms.NotifyIcon _trayIcon;
@@ -38,6 +39,7 @@ public partial class MainWindow : Window
     private bool _autoBoostManaged;
     private bool _thermalRestoring;
     private bool _thermalBlockedGame;
+    private readonly Queue<SystemMetrics> _metricHistory = new();
 
     public MainWindow()
     {
@@ -82,6 +84,14 @@ public partial class MainWindow : Window
         var hottest = Math.Max(value.CpuTemperature ?? 0, value.GpuTemperature ?? 0);
         TemperatureText.Foreground = hottest >= 90 ? (Brush)FindResource("Red") : hottest >= 80 ? System.Windows.Media.Brushes.Orange : (Brush)FindResource("Text");
         BottleneckText.Text = BuildBottleneckText(value);
+        _metricHistory.Enqueue(value);
+        while (_metricHistory.Count > 200) _metricHistory.Dequeue();
+        if (_metricHistory.Count > 1)
+        {
+            var averageCpu = _metricHistory.Average(m => m.Cpu);
+            var averageMemory = _metricHistory.Average(m => m.Memory);
+            PerformanceHistoryText.Text = $"Últimos 5 min: CPU média {averageCpu:0}%  •  RAM média {averageMemory:0}%  •  pico térmico {_metricHistory.Max(m => Math.Max(m.CpuTemperature ?? 0, m.GpuTemperature ?? 0)):0} °C";
+        }
         if (_settings.ThermalProtection && _boost.IsActive && hottest >= _settings.MaximumTemperatureC && !_thermalRestoring)
             _ = RestoreForTemperatureAsync(hottest);
         UptimeText.Text = TimeSpan.FromMilliseconds(Environment.TickCount64).ToString(@"d\.hh\:mm\:ss");
@@ -171,9 +181,17 @@ public partial class MainWindow : Window
 
     private void SaveProfileApps_Click(object sender, RoutedEventArgs e)
     {
-        _settings.AutoCloseProcesses = BackgroundAppsList.SelectedItems.Cast<ProcessSuggestion>().Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var selected = BackgroundAppsList.SelectedItems.Cast<ProcessSuggestion>().Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var gameName = CurrentGameName();
+        if (string.IsNullOrWhiteSpace(gameName))
+        {
+            AppsText.Text = "Selecione um jogo no Dashboard antes de salvar o perfil.";
+            return;
+        }
+        _settings.GameProfiles[gameName] = selected;
+        _settings.AutoCloseProcesses = selected;
         _settingsService.Save(_settings);
-        AppsText.Text = $"Perfil salvo com {_settings.AutoCloseProcesses.Count} aplicativo(s).";
+        AppsText.Text = $"Perfil de {gameName} salvo com {selected.Count} aplicativo(s).";
     }
 
     private void ReopenApps_Click(object sender, RoutedEventArgs e) => ReopenClosedApps();
@@ -184,6 +202,19 @@ public partial class MainWindow : Window
         var result = await _network.TestAsync();
         NetworkText.Text = result.SuccessfulSamples == 0 ? "Sem resposta do servidor de teste." : $"Ping {result.AverageMs:0} ms  •  Jitter {result.JitterMs:0.0} ms  •  Perda {result.PacketLossPercent:0}%";
     }
+
+    private async void SystemDiagnostic_Click(object sender, RoutedEventArgs e)
+    {
+        DiagnosticText.Text = "Analisando energia, armazenamento e inicialização…";
+        var report = await _diagnostics.AnalyzeAsync(_monitor.ReadPcInformation());
+        DiagnosticText.Text = $"{report.Summary}\n{report.Details}";
+    }
+
+    private void OpenStartupApps_Click(object sender, RoutedEventArgs e)
+        => Process.Start(new ProcessStartInfo("ms-settings:startupapps") { UseShellExecute = true });
+
+    private void OpenGraphicsSettings_Click(object sender, RoutedEventArgs e)
+        => Process.Start(new ProcessStartInfo("ms-settings:display-advancedgraphics") { UseShellExecute = true });
 
     private async void ScanGamingCaches_Click(object sender, RoutedEventArgs e)
     {
@@ -292,6 +323,8 @@ public partial class MainWindow : Window
 
     private void LoadSettingsIntoControls()
     {
+        if (string.IsNullOrWhiteSpace(_settings.GitHubRepository))
+            _settings.GitHubRepository = UpdateService.OfficialRepository;
         StartWithWindowsCheck.IsChecked = _settings.StartWithWindows;
         ReactivateBoostCheck.IsChecked = _settings.ReactivateBoostOnLaunch;
         AutomaticCleanupCheck.IsChecked = _settings.AutomaticCleanup;
@@ -369,6 +402,8 @@ public partial class MainWindow : Window
         if (_loadingSettings || GameProcessCombo.SelectedItem is not GameProcessItem game) return;
         _settings.SelectedGameName = game.DisplayName.Split("  •")[0];
         _settingsService.Save(_settings);
+        var count = ProfileProcesses(_settings.SelectedGameName).Count;
+        AppsText.Text = count == 0 ? $"Nenhum app configurado para {_settings.SelectedGameName}." : $"Perfil de {_settings.SelectedGameName}: {count} aplicativo(s).";
     }
 
     private async Task MonitorAutoGameAsync()
@@ -395,9 +430,24 @@ public partial class MainWindow : Window
 
     private async Task CloseProfileAppsAsync()
     {
-        if (_settings.AutoCloseProcesses.Count == 0) return;
-        var matches = _advisor.FindSuggestions().Where(p => _settings.AutoCloseProcesses.Contains(p.Name, StringComparer.OrdinalIgnoreCase));
+        var profile = ProfileProcesses(CurrentGameName());
+        if (profile.Count == 0) return;
+        var matches = _advisor.FindSuggestions().Where(p => profile.Contains(p.Name, StringComparer.OrdinalIgnoreCase));
         _closedApps.AddRange(await _advisor.CloseSelectedAsync(matches, _settings.ProtectedProcesses));
+    }
+
+    private string CurrentGameName() => GameProcessCombo.SelectedItem is GameProcessItem game
+        ? game.DisplayName.Split("  •")[0]
+        : _settings.SelectedGameName;
+
+    private IReadOnlyList<string> ProfileProcesses(string? gameName)
+    {
+        if (!string.IsNullOrWhiteSpace(gameName))
+        {
+            var match = _settings.GameProfiles.FirstOrDefault(p => p.Key.Equals(gameName, StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(match.Key)) return match.Value;
+        }
+        return _settings.AutoCloseProcesses;
     }
 
     private void ReopenClosedApps()
@@ -461,6 +511,11 @@ public partial class MainWindow : Window
         {
             SettingsStatusText.Text = $"Atualização não concluída: {ex.Message}";
         }
+    }
+
+    private void OpenReleases_Click(object sender, RoutedEventArgs e)
+    {
+        Process.Start(new ProcessStartInfo(UpdateService.ReleasesUrl) { UseShellExecute = true });
     }
 
     private void Window_Closing(object? sender, CancelEventArgs e)

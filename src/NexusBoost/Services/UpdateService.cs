@@ -10,6 +10,8 @@ namespace NexusBoost.Services;
 
 public sealed class UpdateService
 {
+    public const string OfficialRepository = "LeonardoVenom1k/NexusBoost";
+    public const string ReleasesUrl = "https://github.com/LeonardoVenom1k/NexusBoost/releases";
     private static readonly HttpClient Client = CreateClient();
 
     public async Task<UpdatePackage?> CheckAndDownloadAsync(string repository)
@@ -61,10 +63,20 @@ public sealed class UpdateService
     public static async Task InstallAsHelperAsync(string downloadedPath, string currentPath, int processId)
     {
         await WaitForExitAsync(processId);
-        var destination = Path.Combine(Path.GetDirectoryName(currentPath)!, Path.GetFileName(downloadedPath));
-        if (File.Exists(currentPath)) File.Delete(currentPath);
-        if (!destination.Equals(currentPath, StringComparison.OrdinalIgnoreCase) && File.Exists(destination)) File.Delete(destination);
-        File.Move(downloadedPath, destination);
+        var destination = currentPath;
+        var backup = currentPath + ".previous";
+        if (File.Exists(backup)) File.Delete(backup);
+        if (File.Exists(currentPath)) File.Move(currentPath, backup);
+        try
+        {
+            File.Move(downloadedPath, destination, true);
+            File.Delete(backup);
+        }
+        catch
+        {
+            if (!File.Exists(currentPath) && File.Exists(backup)) File.Move(backup, currentPath);
+            throw;
+        }
         var helperPath = Environment.ProcessPath!;
         var helperPid = Environment.ProcessId;
         _ = Process.Start(new ProcessStartInfo(destination, $"--cleanup-updater \"{helperPath}\" {helperPid}") { UseShellExecute = true })

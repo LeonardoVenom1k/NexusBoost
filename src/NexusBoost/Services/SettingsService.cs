@@ -51,6 +51,7 @@ public sealed class SettingsService
 
 public sealed class UserSettings
 {
+    public const string OfficialGitHubRepository = "LeonardoVenom1k/NexusBoost";
     public bool StartWithWindows { get; set; }
     public bool ReactivateBoostOnLaunch { get; set; }
     public bool AutomaticCleanup { get; set; }
@@ -61,12 +62,13 @@ public sealed class UserSettings
     public bool DisableGameCapture { get; set; } = true;
     public bool ExtremeMode { get; set; }
     public bool AutomaticUpdates { get; set; } = true;
-    public string GitHubRepository { get; set; } = string.Empty;
+    public string GitHubRepository { get; set; } = OfficialGitHubRepository;
     public bool AutoDetectSelectedGame { get; set; }
     public bool ThermalProtection { get; set; } = true;
     public int MaximumTemperatureC { get; set; } = 92;
     public string SelectedGameName { get; set; } = string.Empty;
     public List<string> ProtectedProcesses { get; set; } = ["discord", "steam", "explorer"];
     public List<string> AutoCloseProcesses { get; set; } = [];
+    public Dictionary<string, List<string>> GameProfiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public DateTime? LastCleanupUtc { get; set; }
 }
