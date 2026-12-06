@@ -70,7 +70,7 @@ public partial class MainWindow : Window
     private async void BoostButton_Click(object sender, RoutedEventArgs e)
     {
         if (!_boost.IsActive && _settings.ExtremeMode && MessageBox.Show(
-            "O Modo Extremo reduzirá temporariamente animações e efeitos visuais do Windows. Todas as preferências serão restauradas ao desligar o Boost. Deseja continuar?",
+            "O Modo Extremo solicitará permissão de administrador para aplicar energia máxima, desligar Power Throttling, priorizar jogos e pausar SysMain e indexação. Tudo será restaurado ao desligar o Boost. Deseja continuar?",
             "Ativar Modo Extremo", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         BoostButton.IsEnabled = false;
         var result = _boost.IsActive
