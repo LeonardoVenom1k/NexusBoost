@@ -69,6 +69,9 @@ public partial class MainWindow : Window
 
     private async void BoostButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!_boost.IsActive && _settings.ExtremeMode && MessageBox.Show(
+            "O Modo Extremo reduzirá temporariamente animações e efeitos visuais do Windows. Todas as preferências serão restauradas ao desligar o Boost. Deseja continuar?",
+            "Ativar Modo Extremo", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         BoostButton.IsEnabled = false;
         var result = _boost.IsActive
             ? await _boost.RestoreAsync()
@@ -228,6 +231,7 @@ public partial class MainWindow : Window
         PowerPlanSettingsCheck.IsChecked = _settings.UseHighPerformancePlan;
         GameModeCheck.IsChecked = _settings.EnableGameMode;
         DisableCaptureCheck.IsChecked = _settings.DisableGameCapture;
+        ExtremeModeCheck.IsChecked = _settings.ExtremeMode;
         CleanupIntervalCombo.SelectedIndex = _settings.CleanupIntervalHours switch { 6 => 0, 12 => 1, 72 => 3, 168 => 4, _ => 2 };
         _loadingSettings = false;
     }
@@ -254,6 +258,7 @@ public partial class MainWindow : Window
         _settings.UseHighPerformancePlan = PowerPlanSettingsCheck.IsChecked == true;
         _settings.EnableGameMode = GameModeCheck.IsChecked == true;
         _settings.DisableGameCapture = DisableCaptureCheck.IsChecked == true;
+        _settings.ExtremeMode = ExtremeModeCheck.IsChecked == true;
         _settings.CleanupIntervalHours = CleanupIntervalCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out var hours) ? hours : 24;
         if (!previousCleanup && _settings.AutomaticCleanup) _settings.LastCleanupUtc = DateTime.UtcNow;
         _settingsService.Save(_settings);
@@ -264,7 +269,7 @@ public partial class MainWindow : Window
     private BoostOptions CreateBoostOptions()
     {
         var gameId = GameProcessCombo.SelectedItem is GameProcessItem game ? game.ProcessId : (int?)null;
-        return new(_settings.UseHighPerformancePlan, _settings.EnableGameMode, _settings.DisableGameCapture, gameId);
+        return new(_settings.UseHighPerformancePlan, _settings.EnableGameMode, _settings.DisableGameCapture, _settings.ExtremeMode, gameId);
     }
 
     private void RefreshGames_Click(object sender, RoutedEventArgs e) => RefreshGames();
