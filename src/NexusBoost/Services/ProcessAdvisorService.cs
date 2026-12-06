@@ -8,6 +8,11 @@ public sealed class ProcessAdvisorService
     {
         "explorer", "dwm", "winlogon", "csrss", "services", "lsass", "svchost", "system", "registry", "NexusBoost"
     };
+    private static readonly string[] GamePathMarkers = [@"\steamapps\common\", @"\Epic Games\", @"\Riot Games\", @"\XboxGames\", @"\GOG Games\", @"\WindowsApps\"];
+    private static readonly HashSet<string> KnownGames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "cs2", "valorant-win64-shipping", "league of legends", "wotblitz", "worldoftanks", "fortniteclient-win64-shipping", "gta5", "rdr2", "overwatch", "cod", "eldenring", "cyberpunk2077", "minecraft"
+    };
 
     public IReadOnlyList<ProcessSuggestion> FindSuggestions()
     {
@@ -51,12 +56,25 @@ public sealed class ProcessAdvisorService
     {
         return Process.GetProcesses()
             .Where(p => !IsProtected(p.ProcessName))
-            .Select(p => TryMap(p, 0))
+            .Select(TryMapGame)
             .Where(p => p is not null)
             .Cast<ProcessSuggestion>()
             .OrderBy(p => p.Name)
             .Take(40)
             .ToList();
+    }
+
+    private static ProcessSuggestion? TryMapGame(Process process)
+    {
+        try
+        {
+            if (process.MainWindowHandle == IntPtr.Zero || process.WorkingSet64 < 120 * 1024 * 1024) return null;
+            var path = process.MainModule?.FileName ?? string.Empty;
+            if (!KnownGames.Contains(process.ProcessName) && !GamePathMarkers.Any(marker => path.Contains(marker, StringComparison.OrdinalIgnoreCase))) return null;
+            return new ProcessSuggestion(process.Id, process.ProcessName, process.WorkingSet64 / 1024d / 1024d, false);
+        }
+        catch { return null; }
+        finally { process.Dispose(); }
     }
 
     private static ProcessSuggestion? TryMap(Process process, long minimumBytes = 80 * 1024 * 1024)

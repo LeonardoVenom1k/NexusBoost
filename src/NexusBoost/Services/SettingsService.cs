@@ -60,6 +60,7 @@ public sealed class UserSettings
     public bool UseHighPerformancePlan { get; set; } = true;
     public bool EnableGameMode { get; set; } = true;
     public bool DisableGameCapture { get; set; } = true;
+    public bool ReduceInputLag { get; set; } = true;
     public bool ExtremeMode { get; set; }
     public bool AutomaticUpdates { get; set; } = true;
     public string GitHubRepository { get; set; } = OfficialGitHubRepository;

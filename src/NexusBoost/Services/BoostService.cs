@@ -25,6 +25,12 @@ public sealed partial class BoostService
         new(@"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 0, RegistryValueKind.DWord),
         new(@"System\GameConfigStore", "GameDVR_Enabled", 0, RegistryValueKind.DWord)
     ];
+    private static readonly RegistryChange[] LowLatencyValues =
+    [
+        new(@"Control Panel\Mouse", "MouseSpeed", "0", RegistryValueKind.String),
+        new(@"Control Panel\Mouse", "MouseThreshold1", "0", RegistryValueKind.String),
+        new(@"Control Panel\Mouse", "MouseThreshold2", "0", RegistryValueKind.String)
+    ];
     private static readonly RegistryChange[] ExtremeValues =
     [
         new(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 0, RegistryValueKind.DWord),
@@ -43,22 +49,21 @@ public sealed partial class BoostService
         {
             var scheme = options.UseHighPerformancePlan && !options.ExtremeMode ? await GetActivePowerSchemeAsync() : null;
             var registryValues = new List<RegistryValueSnapshot>();
-            _snapshot = new SystemSnapshot(scheme, DateTime.Now, registryValues, null, null, false);
+            var processPriorities = new List<ProcessPrioritySnapshot>();
+            _snapshot = new SystemSnapshot(scheme, DateTime.Now, registryValues, processPriorities, null, false);
             if (options.UseHighPerformancePlan && !options.ExtremeMode)
                 await RunPowerCfgAsync($"/setactive {HighPerformanceScheme}");
 
             if (options.EnableGameMode) ApplyRegistryValues(GameModeValues, registryValues);
             if (options.DisableGameCapture) ApplyRegistryValues(CaptureValues, registryValues);
+            if (options.ReduceInputLag) ApplyRegistryValues(LowLatencyValues, registryValues);
             if (options.ExtremeMode) ApplyRegistryValues(ExtremeValues, registryValues);
             var adminSnapshotPath = options.ExtremeMode ? await _adminOptimization.ApplyElevatedAsync() : null;
-            var timerResolutionRaised = options.ExtremeMode && timeBeginPeriod(1) == 0;
-            _snapshot = new SystemSnapshot(scheme, DateTime.Now, registryValues, null, adminSnapshotPath, timerResolutionRaised);
-            ProcessPrioritySnapshot? processPriority = null;
-            if (options.GameProcessId is int processId)
-                processPriority = ApplyProcessPriority(processId);
+            var timerResolutionRaised = (options.ExtremeMode || options.ReduceInputLag) && timeBeginPeriod(1) == 0;
+            _snapshot = new SystemSnapshot(scheme, DateTime.Now, registryValues, processPriorities, adminSnapshotPath, timerResolutionRaised);
+            UpdateGamePriorities(options.GameProcessIds);
 
-            _snapshot = new SystemSnapshot(scheme, DateTime.Now, registryValues, processPriority, adminSnapshotPath, timerResolutionRaised);
-            var count = (scheme is null ? 0 : 1) + registryValues.Count + (processPriority is null ? 0 : 1) + (adminSnapshotPath is null ? 0 : 9) + (timerResolutionRaised ? 1 : 0);
+            var count = (scheme is null ? 0 : 1) + registryValues.Count + processPriorities.Count + (adminSnapshotPath is null ? 0 : 9) + (timerResolutionRaised ? 1 : 0);
             return new(true, $"Boost ativado com {count} otimizações reversíveis.", count);
         }
         catch (Exception ex)
@@ -82,7 +87,7 @@ public sealed partial class BoostService
 
             foreach (var value in _snapshot.RegistryValues.AsEnumerable().Reverse())
                 RestoreRegistryValue(value);
-            RestoreProcessPriority(_snapshot.ProcessPriority);
+            foreach (var priority in _snapshot.ProcessPriorities) RestoreProcessPriority(priority);
             if (_snapshot.TimerResolutionRaised) timeEndPeriod(1);
 
             _snapshot = null;
@@ -122,6 +127,21 @@ public sealed partial class BoostService
         var previous = process.PriorityClass;
         process.PriorityClass = ProcessPriorityClass.High;
         return new(process.Id, process.ProcessName, previous);
+    }
+
+    public void UpdateGamePriorities(IEnumerable<int> processIds)
+    {
+        if (_snapshot is null) return;
+        var known = _snapshot.ProcessPriorities.Select(item => item.ProcessId).ToHashSet();
+        foreach (var processId in processIds.Where(id => !known.Contains(id)))
+        {
+            try
+            {
+                var priority = ApplyProcessPriority(processId);
+                if (_snapshot.ProcessPriorities is List<ProcessPrioritySnapshot> list) list.Add(priority);
+            }
+            catch { }
+        }
     }
 
     private static void RestoreProcessPriority(ProcessPrioritySnapshot? snapshot)

@@ -16,6 +16,8 @@ using Brush = System.Windows.Media.Brush;
 using Button = System.Windows.Controls.Button;
 using ComboBox = System.Windows.Controls.ComboBox;
 using Panel = System.Windows.Controls.Panel;
+using Clipboard = System.Windows.Clipboard;
+using CheckBox = System.Windows.Controls.CheckBox;
 using Color = System.Windows.Media.Color;
 using ColorConverter = System.Windows.Media.ColorConverter;
 using MessageBox = System.Windows.MessageBox;
@@ -32,6 +34,7 @@ public partial class MainWindow : Window
     private readonly UpdateService _updateService = new();
     private readonly NetworkDiagnosticService _network = new();
     private readonly SystemDiagnosticService _diagnostics = new();
+    private readonly FpsMonitorService _fpsMonitor = new();
     private readonly DispatcherTimer _timer;
     private readonly DispatcherTimer _cleanupTimer;
     private readonly Forms.NotifyIcon _trayIcon;
@@ -51,6 +54,9 @@ public partial class MainWindow : Window
     private bool _telemetryOverlayVisible;
     private HwndSource? _windowSource;
     private ComboBox _overlayHotkeyCombo = null!;
+    private CheckBox _reduceInputLagCheck = null!;
+    private Button _navAbout = null!;
+    private TextBlock _detectedGamesText = null!;
     private const int OverlayHotkeyId = 0x4E42;
     private const int WmHotkey = 0x0312;
     private readonly Queue<SystemMetrics> _metricHistory = new();
@@ -58,7 +64,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        AutoDetectGameCheck.Content = "Ativar Boost automaticamente ao detectar qualquer jogo";
         CreateOverlayHotkeyControl();
+        CreateAboutTab();
         _gameOverlay = new GameOverlayWindow();
         CleanButton.Style = (Style)FindResource("Ghost");
         CleanButton.Content = "LIMPAR SELEÇÃO";
@@ -262,6 +270,7 @@ public partial class MainWindow : Window
     private void Nav_Click(object sender, RoutedEventArgs e)
     {
         NavDashboard.Tag = NavPerformance.Tag = NavTools.Tag = NavSettings.Tag = null;
+        if (_navAbout is not null) _navAbout.Tag = null;
         if (sender is not Button button) return;
         button.Tag = "active";
         MainTabs.SelectedIndex = button.Name switch { "NavTools" => 1, "NavPerformance" => 2, "NavSettings" => 3, _ => 0 };
@@ -366,6 +375,7 @@ public partial class MainWindow : Window
         PowerPlanSettingsCheck.IsChecked = _settings.UseHighPerformancePlan;
         GameModeCheck.IsChecked = _settings.EnableGameMode;
         DisableCaptureCheck.IsChecked = _settings.DisableGameCapture;
+        _reduceInputLagCheck.IsChecked = _settings.ReduceInputLag;
         ExtremeModeCheck.IsChecked = _settings.ExtremeMode;
         AutoDetectGameCheck.IsChecked = _settings.AutoDetectSelectedGame;
         ThermalProtectionCheck.IsChecked = _settings.ThermalProtection;
@@ -381,12 +391,54 @@ public partial class MainWindow : Window
     private void CreateOverlayHotkeyControl()
     {
         if (AnimationCheck.Parent is not Panel panel) return;
+        _reduceInputLagCheck = new CheckBox { Content = "Reduzir input lag durante o Boost", Margin = new Thickness(0, 18, 0, 0) };
+        _reduceInputLagCheck.Checked += Settings_Changed;
+        _reduceInputLagCheck.Unchecked += Settings_Changed;
+        panel.Children.Add(_reduceInputLagCheck);
+        panel.Children.Add(new TextBlock { Text = "Ativa temporizador de 1 ms e desliga a aceleração do mouse; tudo é restaurado ao desligar o Boost.", Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(24, 6, 0, 0) });
+        panel.Children.Add(new TextBlock { Text = "JOGOS DETECTADOS AUTOMATICAMENTE", Foreground = (Brush)FindResource("Red"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 18, 0, 7) });
+        _detectedGamesText = new TextBlock { Text = "Nenhum jogo em execução.", Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, LineHeight = 19 };
+        panel.Children.Add(_detectedGamesText);
         panel.Children.Add(new TextBlock { Text = "Tecla do monitor durante o jogo", Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 18, 0, 7) });
         _overlayHotkeyCombo = new ComboBox { Style = (Style)FindResource("DarkCombo") };
         for (var key = 1; key <= 12; key++) _overlayHotkeyCombo.Items.Add($"F{key}");
         _overlayHotkeyCombo.SelectionChanged += Settings_Changed;
         panel.Children.Add(_overlayHotkeyCombo);
         panel.Children.Add(new TextBlock { Text = "F1 por padrão. Mostra ou oculta CPU, GPU, RAM e temperatura. FPS é exibido apenas quando houver uma fonte compatível.", Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0, 7, 0, 0) });
+    }
+
+    private void CreateAboutTab()
+    {
+        var content = new StackPanel { Margin = new Thickness(28) };
+        content.Children.Add(new TextBlock { Text = "SOBRE E SEGURANÇA", Foreground = (Brush)FindResource("Red"), FontWeight = FontWeights.Bold });
+        content.Children.Add(new TextBlock { Text = "Como o NexusBoost funciona", FontSize = 28, FontWeight = FontWeights.SemiBold });
+        content.Children.Add(AboutCard("FUNCIONAMENTO", "O Boost prioriza o jogo, reduz tarefas do Windows, ativa energia de alto desempenho, diminui latência e restaura cada configuração ao ser desligado. O monitor usa PresentMon para FPS real e LibreHardwareMonitor para sensores."));
+        content.Children.Add(AboutCard("SEGURANÇA E PRIVACIDADE", "Não coletamos telemetria nem enviamos informações do computador. O NexusBoost não desativa antivírus, firewall ou Windows Update. As otimizações são locais e reversíveis. A permissão administrativa é solicitada uma vez ao abrir para acessar sensores e ajustes protegidos."));
+        content.Children.Add(AboutCard("LIMITES IMPORTANTES", "O ganho depende do hardware, temperatura e gargalo do jogo. Alguns jogos protegidos por anti-cheat podem impedir captura externa de FPS. Alguns notebooks não expõem sensores térmicos nem mesmo com administrador."));
+        var donation = AboutCard("APOIE O PROJETO", "Se o NexusBoost ajudou no seu PC, você pode contribuir com os próximos projetos. Chave PIX: 35 984250721");
+        var copy = new Button { Content = "COPIAR CHAVE PIX", Style = (Style)FindResource("Ghost"), Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
+        copy.Click += (_, _) => { Clipboard.SetText("35 984250721"); NotificationService.ShowToast("NexusBoost", "Chave PIX copiada."); };
+        ((StackPanel)donation.Child).Children.Add(copy);
+        content.Children.Add(donation);
+        var tab = new TabItem { Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = content } };
+        MainTabs.Items.Add(tab);
+        if (NavSettings.Parent is not Panel navigation) return;
+        _navAbout = new Button { Name = "NavAbout", Content = "ⓘ    Sobre e Segurança", Style = (Style)FindResource("Nav") };
+        _navAbout.Click += (_, _) =>
+        {
+            NavDashboard.Tag = NavPerformance.Tag = NavTools.Tag = NavSettings.Tag = null;
+            _navAbout.Tag = "active";
+            MainTabs.SelectedIndex = MainTabs.Items.Count - 1;
+        };
+        navigation.Children.Add(_navAbout);
+    }
+
+    private Border AboutCard(string title, string description)
+    {
+        var panel = new StackPanel();
+        panel.Children.Add(new TextBlock { Text = title, FontSize = 17, FontWeight = FontWeights.SemiBold });
+        panel.Children.Add(new TextBlock { Text = description, Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), LineHeight = 20 });
+        return new Border { Style = (Style)FindResource("Card"), Margin = new Thickness(0, 16, 0, 0), Child = panel };
     }
 
     private void Settings_Changed(object sender, RoutedEventArgs e)
@@ -412,6 +464,7 @@ public partial class MainWindow : Window
         _settings.UseHighPerformancePlan = PowerPlanSettingsCheck.IsChecked == true;
         _settings.EnableGameMode = GameModeCheck.IsChecked == true;
         _settings.DisableGameCapture = DisableCaptureCheck.IsChecked == true;
+        _settings.ReduceInputLag = _reduceInputLagCheck.IsChecked == true;
         _settings.ExtremeMode = ExtremeModeCheck.IsChecked == true;
         _settings.AutoDetectSelectedGame = AutoDetectGameCheck.IsChecked == true;
         _settings.ThermalProtection = ThermalProtectionCheck.IsChecked == true;
@@ -428,22 +481,23 @@ public partial class MainWindow : Window
         AnimationCheck_Changed(sender, e);
     }
 
-    private BoostOptions CreateBoostOptions(int? detectedGameProcessId = null)
+    private BoostOptions CreateBoostOptions()
     {
-        var gameId = detectedGameProcessId ?? (GameProcessCombo.SelectedItem is GameProcessItem game ? game.ProcessId : (int?)null);
-        return new(_settings.UseHighPerformancePlan, _settings.EnableGameMode, _settings.DisableGameCapture, _settings.ExtremeMode, gameId);
+        var gameIds = _advisor.FindRunningGames().Select(game => game.Id).ToArray();
+        return new(_settings.UseHighPerformancePlan, _settings.EnableGameMode, _settings.DisableGameCapture, _settings.ReduceInputLag, _settings.ExtremeMode, gameIds);
     }
 
     private void RefreshGames_Click(object sender, RoutedEventArgs e) => RefreshGames();
 
     private void RefreshGames()
     {
-        var selectedId = GameProcessCombo.SelectedItem is GameProcessItem selected ? selected.ProcessId : (int?)null;
-        var games = _advisor.FindRunningGames().Select(p => new GameProcessItem(p.Id, $"{p.Name}  •  {p.MemoryMb:0} MB")).ToList();
+        var detected = _advisor.FindRunningGames();
+        var games = detected.Select(p => new GameProcessItem(p.Id, $"{p.Name}  •  {p.MemoryMb:0} MB")).ToList();
         GameProcessCombo.ItemsSource = games;
-        GameProcessCombo.SelectedItem = games.FirstOrDefault(g => g.ProcessId == selectedId);
-        if (GameProcessCombo.SelectedItem is null && !string.IsNullOrWhiteSpace(_settings.SelectedGameName))
-            GameProcessCombo.SelectedItem = games.FirstOrDefault(g => g.DisplayName.StartsWith(_settings.SelectedGameName + "  •", StringComparison.OrdinalIgnoreCase));
+        GameProcessCombo.SelectedItem = games.FirstOrDefault();
+        GameProcessCombo.IsEnabled = false;
+        if (_detectedGamesText is not null)
+            _detectedGamesText.Text = games.Count == 0 ? "Nenhum jogo em execução." : string.Join("\n", games.Select(game => "• " + game.DisplayName));
     }
 
     private void GameProcessCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -457,17 +511,16 @@ public partial class MainWindow : Window
 
     private async Task MonitorAutoGameAsync()
     {
-        if (!_settings.AutoDetectSelectedGame || string.IsNullOrWhiteSpace(_settings.SelectedGameName)) return;
-        var processes = Process.GetProcessesByName(_settings.SelectedGameName);
-        var running = processes.Length > 0;
-        var detectedProcessId = processes.FirstOrDefault()?.Id;
-        foreach (var process in processes) process.Dispose();
+        var games = _advisor.FindRunningGames();
+        var running = games.Count > 0;
+        if (_boost.IsActive) _boost.UpdateGamePriorities(games.Select(game => game.Id));
+        RefreshGames();
         if (!running) _thermalBlockedGame = false;
         if (_thermalBlockedGame) return;
-        if (running && !_boost.IsActive)
+        if (_settings.AutoDetectSelectedGame && running && !_boost.IsActive)
         {
             await CloseProfileAppsAsync();
-            var result = await _boost.ActivateAsync(CreateBoostOptions(detectedProcessId));
+            var result = await _boost.ActivateAsync(CreateBoostOptions());
             if (result.Success) { _autoBoostManaged = true; RefreshBoostState(); }
             else ReopenClosedApps();
         }
@@ -486,9 +539,7 @@ public partial class MainWindow : Window
         _closedApps.AddRange(await _advisor.CloseSelectedAsync(matches, _settings.ProtectedProcesses));
     }
 
-    private string CurrentGameName() => GameProcessCombo.SelectedItem is GameProcessItem game
-        ? game.DisplayName.Split("  •")[0]
-        : _settings.SelectedGameName;
+    private string CurrentGameName() => _advisor.FindRunningGames().OrderByDescending(game => game.MemoryMb).FirstOrDefault()?.Name ?? string.Empty;
 
     private IReadOnlyList<string> ProfileProcesses(string? gameName)
     {
@@ -565,14 +616,16 @@ public partial class MainWindow : Window
     private void UpdateGameOverlay(SystemMetrics metrics)
     {
         var gameName = CurrentGameName();
-        if (!_boost.IsActive || !IsProcessRunning(gameName)) { _gameOverlay.Hide(); _overlayNotificationGame = null; _telemetryOverlayVisible = false; return; }
+        var gameProcessId = FindProcessId(gameName);
+        if (!_boost.IsActive || gameProcessId is null) { _fpsMonitor.Monitor(null); _gameOverlay.Hide(); _overlayNotificationGame = null; _telemetryOverlayVisible = false; return; }
+        _fpsMonitor.Monitor(gameProcessId);
         if (!gameName.Equals(_overlayNotificationGame, StringComparison.OrdinalIgnoreCase))
         {
             NotificationService.Play();
             _overlayNotificationGame = gameName;
             _overlayNoticeUntilUtc = DateTime.UtcNow.AddSeconds(4);
         }
-        _gameOverlay.Update(gameName, metrics);
+        _gameOverlay.Update(gameName, metrics, _fpsMonitor.CurrentFps);
         if (_telemetryOverlayVisible || DateTime.UtcNow < _overlayNoticeUntilUtc) _gameOverlay.ShowWithoutActivation();
         else _gameOverlay.Hide();
     }
@@ -619,6 +672,19 @@ public partial class MainWindow : Window
             return running;
         }
         catch { return false; }
+    }
+
+    private static int? FindProcessId(string? processName)
+    {
+        if (string.IsNullOrWhiteSpace(processName)) return null;
+        try
+        {
+            var processes = Process.GetProcessesByName(processName);
+            var processId = processes.OrderByDescending(process => process.WorkingSet64).Select(process => (int?)process.Id).FirstOrDefault();
+            foreach (var process in processes) process.Dispose();
+            return processId;
+        }
+        catch { return null; }
     }
 
     private async Task RunScheduledCleanupIfDueAsync()
@@ -686,6 +752,7 @@ public partial class MainWindow : Window
         var handle = new WindowInteropHelper(this).Handle;
         if (handle != IntPtr.Zero) UnregisterHotKey(handle, OverlayHotkeyId);
         _windowSource?.RemoveHook(WindowMessageHook);
+        _fpsMonitor.Dispose();
         _gameOverlay.Close();
         _monitor.Dispose();
         base.OnClosed(e);
@@ -706,7 +773,10 @@ public partial class MainWindow : Window
     }
 }
 
-public sealed record GameProcessItem(int ProcessId, string DisplayName);
+public sealed record GameProcessItem(int ProcessId, string DisplayName)
+{
+    public override string ToString() => DisplayName;
+}
 
 internal enum CleanupTarget { TemporaryFiles, GraphicsCaches }
 
