@@ -18,13 +18,14 @@ public partial class GameOverlayWindow : Window
         Loaded += (_, _) => PositionAtTopLeft();
     }
 
-    public void Update(string gameName, SystemMetrics metrics)
+    public void Update(string gameName, SystemMetrics metrics, double? framesPerSecond)
     {
         GameNameText.Text = gameName.ToUpperInvariant();
         var gpu = metrics.GpuLoad is double gpuLoad ? $"{gpuLoad:0}%" : "--%";
         var hottest = new[] { metrics.CpuTemperature, metrics.GpuTemperature }.Where(v => v.HasValue).Select(v => v!.Value).DefaultIfEmpty(-1).Max();
         var temperature = hottest >= 0 ? $"{hottest:0}°" : "--°";
-        MetricsText.Text = $"FPS N/D  •  CPU {metrics.Cpu:0}%  •  GPU {gpu}  •  RAM {metrics.Memory:0}%  •  TEMP {temperature}";
+        var fps = framesPerSecond is double value ? $"{value:0}" : "CAPTURANDO";
+        MetricsText.Text = $"FPS {fps}  •  CPU {metrics.Cpu:0}%  •  GPU {gpu}  •  RAM {metrics.Memory:0}%  •  TEMP {temperature}";
     }
 
     public void ShowWithoutActivation()
