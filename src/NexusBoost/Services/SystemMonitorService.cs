@@ -42,7 +42,7 @@ public sealed class SystemMonitorService : IDisposable
             hardware.Update();
             foreach (var subHardware in hardware.SubHardware) subHardware.Update();
             var temperatures = hardware.Sensors.Concat(hardware.SubHardware.SelectMany(s => s.Sensors))
-                .Where(s => s.SensorType == SensorType.Temperature && s.Value.HasValue)
+                .Where(s => s.SensorType == SensorType.Temperature && s.Value.HasValue && s.Value.Value > 0)
                 .Select(s => (double)s.Value!.Value)
                 .ToList();
             var hottest = temperatures.Count == 0 ? (double?)null : temperatures.Max();
