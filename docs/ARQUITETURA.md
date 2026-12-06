@@ -20,6 +20,8 @@ src/NexusBoost/
 - **Perfis isolados:** cada jogo mantém sua própria lista de aplicativos opcionais.
 - **Diagnóstico antes da alteração:** energia, armazenamento, RAM, HAGS e inicialização são avaliados sem mudança automática.
 - **Atualização recuperável:** a versão atual vira backup temporário até a nova versão ser instalada com sucesso.
+- **Overlay não invasivo:** a janela superior não injeta código no jogo, não recebe foco e não captura cliques.
+- **Notificações consistentes:** avisos usam um som incorporado e caixas sem áudio padrão do Windows.
 
 ## Fluxo do Boost
 

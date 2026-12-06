@@ -132,7 +132,7 @@ def build():
     subtitle = doc.add_paragraph(); subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
     set_font(subtitle.add_run("Central de desempenho do computador"), "Aptos Display", 15, RED, True)
     meta = doc.add_paragraph(); meta.alignment = WD_ALIGN_PARAGRAPH.CENTER; meta.paragraph_format.space_before = Pt(20)
-    set_font(meta.add_run("Versão 1.8.1, Windows 10 e 11, dezembro de 2026"), size=9, color=GRAY)
+    set_font(meta.add_run("Versão 1.9.0, Windows 10 e 11, dezembro de 2026"), size=9, color=GRAY)
     doc.add_page_break()
 
     add_heading(doc, "Sumário", 1)
@@ -148,7 +148,7 @@ def build():
     add_heading(doc, "2 Primeiros passos", 1)
     add_bullets(doc, ["Abra primeiro o jogo e depois o NexusBoost.", "No Dashboard, escolha Atualizar lista e selecione o jogo.", "Selecione Otimizar Agora para ativar o Boost.", "Ao terminar, restaure pelo painel ou escolha Sair do NexusBoost no ícone da bandeja."])
     add_heading(doc, "Telas do aplicativo", 2)
-    add_table(doc, ["Tela", "Finalidade"], [("Dashboard", "Monitoramento, diagnóstico de gargalo, seleção do jogo e Boost."), ("Ferramentas", "Apps em segundo plano, caches gráficos, rede e informações do PC."), ("Configurações", "Perfis automáticos, proteção térmica, atualizações e preferências.")])
+    add_table(doc, ["Tela", "Finalidade"], [("Dashboard", "Monitoramento, diagnóstico de gargalo, seleção do jogo e Boost."), ("Desempenho", "Gráficos recentes de CPU, GPU, RAM e temperatura."), ("Ferramentas", "Apps em segundo plano, caches gráficos, rede e informações do PC."), ("Configurações", "Perfis automáticos, proteção térmica, atualizações e preferências.")])
     doc.add_page_break()
 
     add_heading(doc, "3 Dashboard e modo Boost", 1)
@@ -161,7 +161,8 @@ def build():
     add_body(doc, "Use Restaurar padrão antes de desligar ou reiniciar o computador. O NexusBoost mantém um snapshot local das configurações administrativas e o utiliza para reativar serviços, restaurar o plano de energia e devolver os valores anteriores.", "Restauração. ")
     add_body(doc, "O ganho varia conforme processador, placa de vídeo, memória, temperatura, jogo e gargalo atual. O Boost reduz interferências do Windows e prioriza a partida, mas não cria capacidade de hardware nem garante uma quantidade específica de FPS.", "Resultado esperado. ")
     add_body(doc, "O NexusBoost não desliga antivírus, atualizações, serviços essenciais ou recursos de proteção do Windows.", "Proteção do sistema. ")
-    doc.add_page_break()
+    add_heading(doc, "Gráficos e overlay durante o jogo", 2)
+    add_body(doc, "A aba Desempenho mantém até cinco minutos de CPU, GPU, RAM e da maior temperatura disponível. Ao detectar o jogo com o Boost ativo, o aviso no canto superior esquerdo desaparece após quatro segundos. F1 mostra ou oculta o monitor durante a partida; a tecla pode ser alterada entre F1 e F12 nas Configurações. O painel não injeta código, não recebe foco e não captura cliques. O FPS permanece N/D até existir uma fonte de captura compatível. Jogos em tela cheia exclusiva podem ocultar janelas externas; use janela sem bordas quando precisar visualizar o painel.")
 
     add_heading(doc, "4 Ferramentas de manutenção", 1)
     add_heading(doc, "Limpeza inteligente", 2)
@@ -177,13 +178,13 @@ def build():
     add_body(doc, "A área de informações mostra o nome do computador, Windows instalado, processador, placa de vídeo e quantidade total de memória RAM. As informações são lidas localmente e não são enviadas ao GitHub.")
     add_heading(doc, "Boas práticas", 2)
     add_bullets(doc, ["Feche somente aplicativos que você reconhece.", "Inclua launchers, comunicação e ferramentas importantes na lista protegida.", "Caches gráficos serão recriados pelo driver e podem causar pequenas travadas na primeira partida.", "O diagnóstico de gargalo é uma estimativa baseada em uso e temperatura, não telemetria interna do jogo."])
-    doc.add_page_break()
 
     add_heading(doc, "5 Inicialização e limpeza programada", 1)
     add_table(doc, ["Configuração", "Comportamento"], [("Plano de alto desempenho", "Evita economia agressiva de energia durante a partida."), ("Modo de Jogo", "Orienta o Windows a priorizar a experiência do jogo."), ("Captura em segundo plano", "É pausada durante o Boost para reduzir trabalho desnecessário."), ("Modo Extremo", "Aplica energia máxima e ajustes administrativos reversíveis."), ("Atualizações", "Consulta o Release mais recente do repositório configurado."), ("Iniciar com o Windows", "Abre o NexusBoost quando o usuário entra na conta."), ("Limpeza programada", "Remove temporários antigos quando o intervalo vencer.")])
     add_heading(doc, "Atualização automática", 2)
     add_body(doc, "O canal oficial LeonardoVenom1k/NexusBoost já vem configurado. O botão Abrir versões acessa a página de Releases. Quando houver uma versão mais recente, o aplicativo baixa o executável, valida o SHA-256 quando disponível, mantém um backup temporário, substitui a versão atual e abre a nova.")
-    add_body(doc, "A versão 1.8.1 não executa overclock. Frequência, tensão, potência e ventoinhas permanecem sob controle do hardware, BIOS e ferramentas do fabricante.", "Overclock. ")
+    add_body(doc, "A versão 1.9.0 não executa overclock. Frequência, tensão, potência e ventoinhas permanecem sob controle do hardware, BIOS e ferramentas do fabricante.", "Overclock. ")
+    add_body(doc, "Avisos, confirmações, proteção térmica, minimização e ativação do overlay usam o som incorporado do NexusBoost. As caixas são abertas sem o áudio padrão do Windows.", "Notificações. ")
     add_heading(doc, "Diagnóstico de rede e caches", 2)
     add_body(doc, "O teste de rede envia seis consultas para o servidor configurado e informa ping médio, jitter e perda de pacotes. A ferramenta não altera DNS nem promete reduzir a rota da operadora. A limpeza de caches abrange DirectX, NVIDIA e AMD e exige confirmação antes da exclusão.")
     add_body(doc, "A limpeza programada oferece intervalos de 6 a 168 horas. Preferências e datas são gravadas somente no perfil local do usuário.", "Automação. ")

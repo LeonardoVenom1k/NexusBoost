@@ -12,6 +12,9 @@ NexusBoost prepara o PC para jogos com uma interface moderna em preto e vermelho
 - Perfis de aplicativos em segundo plano separados por jogo.
 - Diagnóstico de energia, armazenamento, RAM, HAGS, rede e inicialização.
 - Histórico recente de carga e pico térmico.
+- Aba de desempenho com gráficos de CPU, GPU, RAM e temperatura.
+- Overlay não invasivo para confirmar Boost e prioridade durante a gameplay.
+- Som próprio incorporado para todas as notificações do aplicativo.
 - Limpeza confirmada de temporários e caches gráficos.
 - Atualizações pelo canal oficial de [Releases](https://github.com/LeonardoVenom1k/NexusBoost/releases).
 
@@ -33,5 +36,5 @@ Veja o [Manual do Produto](docs/MANUAL.md), a [Arquitetura](docs/ARQUITETURA.md)
 
 ## Segurança
 
-O NexusBoost evita ajustes sem benefício comprovado. Alterações do Boost são registradas e restauradas; aplicativos são fechados normalmente e podem ser reabertos. Overclock não faz parte da versão 1.8.1.
+O NexusBoost evita ajustes sem benefício comprovado. Alterações do Boost são registradas e restauradas; aplicativos são fechados normalmente e podem ser reabertos. Overclock não faz parte da versão 1.9.0.
 
