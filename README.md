@@ -1,6 +1,6 @@
 # NexusBoost
 
-> Versão atual: 1.9.1
+> Versão atual: 1.9.2
 
 O NexusBoost solicita permissão administrativa uma vez ao abrir. Isso permite acessar sensores de hardware e capturar FPS real do processo selecionado com o PresentMon oficial.
 
@@ -40,5 +40,5 @@ Veja o [Manual do Produto](docs/MANUAL.md), a [Arquitetura](docs/ARQUITETURA.md)
 
 ## Segurança
 
-O NexusBoost evita ajustes sem benefício comprovado. Alterações do Boost são registradas e restauradas; aplicativos são fechados normalmente e podem ser reabertos. Overclock não faz parte da versão 1.9.1.
+O NexusBoost evita ajustes sem benefício comprovado. Alterações do Boost são registradas e restauradas; aplicativos são fechados normalmente e podem ser reabertos. Overclock não faz parte da versão 1.9.2.
 
