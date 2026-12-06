@@ -1,12 +1,16 @@
 using System.Runtime.InteropServices;
+using LibreHardwareMonitor.Hardware;
 
 namespace NexusBoost.Services;
 
-public sealed class SystemMonitorService
+public sealed class SystemMonitorService : IDisposable
 {
     private ulong _previousIdle;
     private ulong _previousKernel;
     private ulong _previousUser;
+    private readonly Computer _computer = new() { IsCpuEnabled = true, IsGpuEnabled = true };
+
+    public SystemMonitorService() => _computer.Open();
 
     public SystemMetrics Read()
     {
@@ -14,8 +18,42 @@ public sealed class SystemMonitorService
         GlobalMemoryStatusEx(memoryStatus);
         var drive = DriveInfo.GetDrives().FirstOrDefault(d => d.IsReady && d.Name.Equals(Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase));
         var disk = drive is null ? 0 : (double)(drive.TotalSize - drive.AvailableFreeSpace) / drive.TotalSize * 100;
-        return new SystemMetrics(Math.Clamp(ReadCpu(), 0, 100), memoryStatus.MemoryLoad, Math.Clamp(disk, 0, 100));
+        var (cpuTemperature, gpuTemperature) = ReadTemperatures();
+        return new SystemMetrics(Math.Clamp(ReadCpu(), 0, 100), memoryStatus.MemoryLoad, Math.Clamp(disk, 0, 100), cpuTemperature, gpuTemperature);
     }
+
+    public PcInformation ReadPcInformation()
+    {
+        var memory = new MemoryStatusEx();
+        GlobalMemoryStatusEx(memory);
+        var cpu = _computer.Hardware.FirstOrDefault(h => h.HardwareType == HardwareType.Cpu)?.Name ?? "Não identificado";
+        var gpu = _computer.Hardware.FirstOrDefault(h => h.HardwareType is HardwareType.GpuAmd or HardwareType.GpuNvidia or HardwareType.GpuIntel)?.Name ?? "Não identificada";
+        var windows = Environment.OSVersion.Version.Build >= 22000 ? "Windows 11" : "Windows 10";
+        return new(Environment.MachineName, windows, cpu, gpu, memory.TotalPhysical / 1024d / 1024d / 1024d);
+    }
+
+    private (double? Cpu, double? Gpu) ReadTemperatures()
+    {
+        double? cpu = null;
+        double? gpu = null;
+        foreach (var hardware in _computer.Hardware)
+        {
+            hardware.Update();
+            foreach (var subHardware in hardware.SubHardware) subHardware.Update();
+            var temperatures = hardware.Sensors.Concat(hardware.SubHardware.SelectMany(s => s.Sensors))
+                .Where(s => s.SensorType == SensorType.Temperature && s.Value.HasValue)
+                .Select(s => (double)s.Value!.Value)
+                .ToList();
+            if (temperatures.Count == 0) continue;
+            var hottest = temperatures.Max();
+            if (hardware.HardwareType == HardwareType.Cpu) cpu = cpu.HasValue ? Math.Max(cpu.Value, hottest) : hottest;
+            if (hardware.HardwareType is HardwareType.GpuAmd or HardwareType.GpuNvidia or HardwareType.GpuIntel)
+                gpu = gpu.HasValue ? Math.Max(gpu.Value, hottest) : hottest;
+        }
+        return (cpu, gpu);
+    }
+
+    public void Dispose() => _computer.Close();
 
     private double ReadCpu()
     {
@@ -50,4 +88,5 @@ public sealed class SystemMonitorService
     }
 }
 
-public sealed record SystemMetrics(double Cpu, double Memory, double Disk);
+public sealed record SystemMetrics(double Cpu, double Memory, double Disk, double? CpuTemperature, double? GpuTemperature);
+public sealed record PcInformation(string ComputerName, string Windows, string Processor, string GraphicsCard, double InstalledMemoryGb);
