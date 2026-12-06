@@ -132,7 +132,7 @@ def build():
     subtitle = doc.add_paragraph(); subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
     set_font(subtitle.add_run("Central de desempenho do computador"), "Aptos Display", 15, RED, True)
     meta = doc.add_paragraph(); meta.alignment = WD_ALIGN_PARAGRAPH.CENTER; meta.paragraph_format.space_before = Pt(20)
-    set_font(meta.add_run("Versão 1.3.0, Windows 10 e 11, dezembro de 2026"), size=9, color=GRAY)
+    set_font(meta.add_run("Versão 1.5.0, Windows 10 e 11, dezembro de 2026"), size=9, color=GRAY)
     doc.add_page_break()
 
     add_heading(doc, "Sumário", 1)
@@ -144,7 +144,7 @@ def build():
     doc.add_page_break()
 
     add_heading(doc, "1 Visão geral", 1)
-    add_body(doc, "O NexusBoost reúne monitoramento e preparação para jogos em uma única tela principal. O Boost combina plano de alto desempenho, Modo de Jogo do Windows, pausa da captura em segundo plano e prioridade alta para o jogo selecionado.")
+    add_body(doc, "O NexusBoost reúne monitoramento e preparação para jogos em uma única tela principal. O Boost combina plano de alto desempenho, Modo de Jogo do Windows, pausa da captura em segundo plano e prioridade alta para o jogo selecionado. O Modo Extremo usa permissões administrativas para aplicar ajustes adicionais do sistema.")
     add_heading(doc, "2 Primeiros passos", 1)
     add_bullets(doc, ["Abra primeiro o jogo e depois o NexusBoost.", "No Dashboard, escolha Atualizar lista e selecione o jogo.", "Selecione Otimizar Agora para ativar o Boost.", "Ao terminar, restaure pelo painel ou escolha Sair do NexusBoost no ícone da bandeja."])
     add_heading(doc, "Telas do aplicativo", 2)
@@ -156,6 +156,9 @@ def build():
     add_table(doc, ["Indicador", "O que representa"], [("CPU", "Percentual de processamento em uso no momento."), ("Memória RAM", "Percentual da memória física atualmente ocupada."), ("Disco", "Percentual utilizado na unidade do Windows."), ("Tempo ligado", "Tempo desde a última inicialização do computador.")])
     add_heading(doc, "Ativação e restauração", 2)
     add_body(doc, "Ao ativar, o NexusBoost guarda o plano de energia, as configurações de Modo de Jogo e captura e a prioridade do processo selecionado. Durante a partida, aplica somente as opções habilitadas. Minimizar ou fechar mantém o Boost ativo. Ao restaurar ou sair, cada valor volta exatamente ao estado anterior.")
+    add_heading(doc, "Modo Extremo", 2)
+    add_body(doc, "O Modo Extremo solicita a confirmação do Controle de Conta de Usuário do Windows. Ele ativa o plano Desempenho Máximo, desliga o Power Throttling, prioriza o perfil multimídia de jogos, reduz efeitos visuais e pausa temporariamente os serviços SysMain e Windows Search. O Windows pode parecer mais simples e a pesquisa pode ficar limitada enquanto o Boost estiver ativo.")
+    add_body(doc, "Use Restaurar padrão antes de desligar ou reiniciar o computador. O NexusBoost mantém um snapshot local das configurações administrativas e o utiliza para reativar serviços, restaurar o plano de energia e devolver os valores anteriores.", "Restauração. ")
     add_body(doc, "O ganho varia conforme processador, placa de vídeo, memória, temperatura, jogo e gargalo atual. O Boost reduz interferências do Windows e prioriza a partida, mas não cria capacidade de hardware nem garante uma quantidade específica de FPS.", "Resultado esperado. ")
     add_body(doc, "O NexusBoost não desliga antivírus, atualizações, serviços essenciais ou recursos de proteção do Windows.", "Proteção do sistema. ")
     doc.add_page_break()
@@ -170,14 +173,14 @@ def build():
     doc.add_page_break()
 
     add_heading(doc, "5 Inicialização e limpeza programada", 1)
-    add_table(doc, ["Configuração", "Comportamento"], [("Plano de alto desempenho", "Evita economia agressiva de energia durante a partida."), ("Modo de Jogo", "Orienta o Windows a priorizar a experiência do jogo."), ("Captura em segundo plano", "É pausada durante o Boost para reduzir trabalho desnecessário."), ("Iniciar com o Windows", "Abre o NexusBoost quando o usuário entra na conta."), ("Reativar Boost", "Aplica novamente as opções depois que o aplicativo abrir."), ("Limpeza programada", "Remove temporários antigos quando o intervalo vencer.")])
+    add_table(doc, ["Configuração", "Comportamento"], [("Plano de alto desempenho", "Evita economia agressiva de energia durante a partida."), ("Modo de Jogo", "Orienta o Windows a priorizar a experiência do jogo."), ("Captura em segundo plano", "É pausada durante o Boost para reduzir trabalho desnecessário."), ("Modo Extremo", "Aplica energia máxima e ajustes administrativos reversíveis."), ("Iniciar com o Windows", "Abre o NexusBoost quando o usuário entra na conta."), ("Reativar Boost", "Aplica novamente as opções depois que o aplicativo abrir."), ("Limpeza programada", "Remove temporários antigos quando o intervalo vencer.")])
     add_heading(doc, "Intervalos disponíveis", 2)
     add_body(doc, "A limpeza pode ser executada a cada 6 horas, 12 horas, uma vez por dia, a cada 3 dias ou uma vez por semana. O período começa a ser contado quando a automação é ativada ou depois da última limpeza concluída.")
     add_body(doc, "As preferências são gravadas no perfil local do usuário. A inicialização automática usa a área de inicialização da conta atual e não exige privilégios administrativos.")
     doc.add_page_break()
 
     add_heading(doc, "6 Segurança e privacidade", 1)
-    add_bullets(doc, ["Nenhum dado é enviado para a internet.", "Nenhuma telemetria própria é coletada.", "Documentos, imagens e arquivos pessoais não são analisados.", "A limpeza permanece restrita à pasta temporária do usuário.", "O NexusBoost não desativa antivírus, firewall, atualizações ou serviços essenciais.", "As configurações alteradas pelo Boost são restauradas ao encerrá-lo."])
+    add_bullets(doc, ["Nenhum dado é enviado para a internet.", "Nenhuma telemetria própria é coletada.", "Documentos, imagens e arquivos pessoais não são analisados.", "A limpeza permanece restrita à pasta temporária do usuário.", "O NexusBoost não desativa antivírus, firewall ou atualizações.", "O Modo Extremo pausa somente SysMain e Windows Search.", "As configurações alteradas pelo Boost são restauradas ao encerrá-lo."])
     add_heading(doc, "7 Solução de problemas", 1)
     add_table(doc, ["Situação", "Solução"], [("O jogo não aparece", "Abra o jogo, escolha Atualizar lista e selecione-o."), ("O Boost não ativou", "O aplicativo desfaz ajustes parciais; verifique permissões e tente novamente."), ("O FPS não mudou", "Verifique temperatura, limite de FPS e gargalo de CPU, GPU ou memória."), ("A limpeza encontrou 0 B", "Não existem temporários antigos elegíveis; isso é normal."), ("O app não iniciou com o Windows", "Desative e ative novamente a opção nas Configurações.")])
     add_heading(doc, "Encerramento seguro", 2)
