@@ -62,5 +62,11 @@ public sealed class UserSettings
     public bool ExtremeMode { get; set; }
     public bool AutomaticUpdates { get; set; } = true;
     public string GitHubRepository { get; set; } = string.Empty;
+    public bool AutoDetectSelectedGame { get; set; }
+    public bool ThermalProtection { get; set; } = true;
+    public int MaximumTemperatureC { get; set; } = 92;
+    public string SelectedGameName { get; set; } = string.Empty;
+    public List<string> ProtectedProcesses { get; set; } = ["discord", "steam", "explorer"];
+    public List<string> AutoCloseProcesses { get; set; } = [];
     public DateTime? LastCleanupUtc { get; set; }
 }

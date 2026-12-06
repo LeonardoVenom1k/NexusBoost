@@ -12,7 +12,7 @@ public sealed class ProcessAdvisorService
     public IReadOnlyList<ProcessSuggestion> FindSuggestions()
     {
         return Process.GetProcesses()
-            .Where(p => !Protected.Contains(p.ProcessName))
+            .Where(p => !IsProtected(p.ProcessName))
             .Select(p => TryMap(p))
             .Where(p => p is not null)
             .Cast<ProcessSuggestion>()
@@ -21,10 +21,36 @@ public sealed class ProcessAdvisorService
             .ToList();
     }
 
+    public async Task<IReadOnlyList<ClosedApplication>> CloseSelectedAsync(IEnumerable<ProcessSuggestion> selected, IEnumerable<string> protectedNames)
+    {
+        var protectedSet = new HashSet<string>(Protected.Concat(protectedNames), StringComparer.OrdinalIgnoreCase);
+        var closed = new List<ClosedApplication>();
+        foreach (var item in selected.Where(p => !protectedSet.Contains(p.Name)))
+        {
+            try
+            {
+                using var process = Process.GetProcessById(item.Id);
+                var executable = process.MainModule?.FileName;
+                if (string.IsNullOrWhiteSpace(executable) || process.MainWindowHandle == IntPtr.Zero || !process.CloseMainWindow()) continue;
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+                try { await process.WaitForExitAsync(timeout.Token); } catch (OperationCanceledException) { continue; }
+                closed.Add(new(item.Name, executable));
+            }
+            catch { }
+        }
+        return closed;
+    }
+
+    public void Reopen(IEnumerable<ClosedApplication> applications)
+    {
+        foreach (var app in applications)
+            try { if (File.Exists(app.ExecutablePath)) Process.Start(new ProcessStartInfo(app.ExecutablePath) { UseShellExecute = true }); } catch { }
+    }
+
     public IReadOnlyList<ProcessSuggestion> FindRunningGames()
     {
         return Process.GetProcesses()
-            .Where(p => !Protected.Contains(p.ProcessName))
+            .Where(p => !IsProtected(p.ProcessName))
             .Select(p => TryMap(p, 0))
             .Where(p => p is not null)
             .Cast<ProcessSuggestion>()
@@ -43,7 +69,14 @@ public sealed class ProcessAdvisorService
         catch { return null; }
         finally { process.Dispose(); }
     }
+
+    private static bool IsProtected(string name) => Protected.Contains(name) || name.StartsWith("NexusBoost", StringComparison.OrdinalIgnoreCase);
 }
 
-public sealed record ProcessSuggestion(int Id, string Name, double MemoryMb, bool Selected);
+public sealed record ProcessSuggestion(int Id, string Name, double MemoryMb, bool Selected)
+{
+    public string DisplayName => $"{Name}  •  {MemoryMb:0} MB";
+}
+
+public sealed record ClosedApplication(string Name, string ExecutablePath);
 
