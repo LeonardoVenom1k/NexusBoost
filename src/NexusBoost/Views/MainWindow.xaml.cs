@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     private readonly CleanupService _cleanup = new();
     private readonly ProcessAdvisorService _advisor = new();
     private readonly SettingsService _settingsService = new();
+    private readonly UpdateService _updateService = new();
     private readonly DispatcherTimer _timer;
     private readonly DispatcherTimer _cleanupTimer;
     private readonly Forms.NotifyIcon _trayIcon;
@@ -37,6 +38,8 @@ public partial class MainWindow : Window
         _settings = _settingsService.Load();
         LoadSettingsIntoControls();
         OsText.Text = Environment.OSVersion.Version.Build >= 22000 ? "Windows 11" : "Windows 10";
+        var pc = _monitor.ReadPcInformation();
+        PcInformationText.Text = $"Nome do computador: {pc.ComputerName}\nWindows: {pc.Windows}\nProcessador: {pc.Processor}\nPlaca de vídeo: {pc.GraphicsCard}\nMemória instalada: {pc.InstalledMemoryGb:0.#} GB";
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
         _timer.Tick += (_, _) => UpdateMetrics();
         _timer.Start();
@@ -55,6 +58,7 @@ public partial class MainWindow : Window
                 else SettingsStatusText.Text = result.Message;
             }
             await RunScheduledCleanupIfDueAsync();
+            await CheckForUpdatesAsync();
         };
     }
 
@@ -64,6 +68,11 @@ public partial class MainWindow : Window
         CpuText.Text = $"{value.Cpu:0}%"; CpuBar.Value = value.Cpu;
         MemoryText.Text = $"{value.Memory:0}%"; MemoryBar.Value = value.Memory;
         DiskText.Text = $"{value.Disk:0}%"; DiskBar.Value = value.Disk;
+        var cpuTemp = value.CpuTemperature is double cpu ? $"{cpu:0}°" : "--°";
+        var gpuTemp = value.GpuTemperature is double gpu ? $"{gpu:0}°" : "--°";
+        TemperatureText.Text = $"CPU {cpuTemp}  •  GPU {gpuTemp}";
+        var hottest = Math.Max(value.CpuTemperature ?? 0, value.GpuTemperature ?? 0);
+        TemperatureText.Foreground = hottest >= 90 ? (Brush)FindResource("Red") : hottest >= 80 ? System.Windows.Media.Brushes.Orange : (Brush)FindResource("Text");
         UptimeText.Text = TimeSpan.FromMilliseconds(Environment.TickCount64).ToString(@"d\.hh\:mm\:ss");
     }
 
@@ -232,6 +241,8 @@ public partial class MainWindow : Window
         GameModeCheck.IsChecked = _settings.EnableGameMode;
         DisableCaptureCheck.IsChecked = _settings.DisableGameCapture;
         ExtremeModeCheck.IsChecked = _settings.ExtremeMode;
+        AutomaticUpdatesCheck.IsChecked = _settings.AutomaticUpdates;
+        GitHubRepositoryText.Text = _settings.GitHubRepository;
         CleanupIntervalCombo.SelectedIndex = _settings.CleanupIntervalHours switch { 6 => 0, 12 => 1, 72 => 3, 168 => 4, _ => 2 };
         _loadingSettings = false;
     }
@@ -259,6 +270,8 @@ public partial class MainWindow : Window
         _settings.EnableGameMode = GameModeCheck.IsChecked == true;
         _settings.DisableGameCapture = DisableCaptureCheck.IsChecked == true;
         _settings.ExtremeMode = ExtremeModeCheck.IsChecked == true;
+        _settings.AutomaticUpdates = AutomaticUpdatesCheck.IsChecked == true;
+        _settings.GitHubRepository = GitHubRepositoryText.Text.Trim();
         _settings.CleanupIntervalHours = CleanupIntervalCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out var hours) ? hours : 24;
         if (!previousCleanup && _settings.AutomaticCleanup) _settings.LastCleanupUtc = DateTime.UtcNow;
         _settingsService.Save(_settings);
@@ -294,11 +307,38 @@ public partial class MainWindow : Window
         SettingsStatusText.Text = $"Limpeza automática concluída: {FormatBytes(result.BytesFreed)} liberados.";
     }
 
+    private async Task CheckForUpdatesAsync()
+    {
+        if (!_settings.AutomaticUpdates || string.IsNullOrWhiteSpace(_settings.GitHubRepository)) return;
+        try
+        {
+            SettingsStatusText.Text = "Verificando atualizações no GitHub…";
+            var package = await _updateService.CheckAndDownloadAsync(_settings.GitHubRepository);
+            if (package is null) { SettingsStatusText.Text = "NexusBoost está atualizado."; return; }
+            SettingsStatusText.Text = $"Versão {package.Version} baixada. Instalando…";
+            _updateService.BeginInstall(package);
+            _allowClose = true;
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
+            System.Windows.Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            SettingsStatusText.Text = $"Atualização não concluída: {ex.Message}";
+        }
+    }
+
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
         if (_allowClose) return;
         e.Cancel = true;
         HideToTray();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _monitor.Dispose();
+        base.OnClosed(e);
     }
 
     private static string FormatBytes(long bytes)
