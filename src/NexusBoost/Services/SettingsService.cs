@@ -61,6 +61,8 @@ public sealed class UserSettings
     public bool EnableGameMode { get; set; } = true;
     public bool DisableGameCapture { get; set; } = true;
     public bool ReduceInputLag { get; set; } = true;
+    public bool NotificationSound { get; set; } = true;
+    public bool GameOverlay { get; set; } = true;
     public bool ExtremeMode { get; set; }
     public bool AutomaticUpdates { get; set; } = true;
     public string GitHubRepository { get; set; } = OfficialGitHubRepository;
@@ -69,6 +71,7 @@ public sealed class UserSettings
     public int MaximumTemperatureC { get; set; } = 92;
     public string OverlayHotkey { get; set; } = "F1";
     public string SelectedGameName { get; set; } = string.Empty;
+    public List<string> SelectedGameExecutables { get; set; } = [];
     public List<string> ProtectedProcesses { get; set; } = ["discord", "steam", "explorer"];
     public List<string> AutoCloseProcesses { get; set; } = [];
     public Dictionary<string, List<string>> GameProfiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);

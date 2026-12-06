@@ -8,6 +8,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using System.Windows.Interop;
 using System.Runtime.InteropServices;
+using System.Windows.Controls.Primitives;
 using NexusBoost.Services;
 using NexusBoost.Models;
 using Drawing = System.Drawing;
@@ -18,6 +19,7 @@ using ComboBox = System.Windows.Controls.ComboBox;
 using Panel = System.Windows.Controls.Panel;
 using Clipboard = System.Windows.Clipboard;
 using CheckBox = System.Windows.Controls.CheckBox;
+using IOPath = System.IO.Path;
 using Color = System.Windows.Media.Color;
 using ColorConverter = System.Windows.Media.ColorConverter;
 using MessageBox = System.Windows.MessageBox;
@@ -35,6 +37,7 @@ public partial class MainWindow : Window
     private readonly NetworkDiagnosticService _network = new();
     private readonly SystemDiagnosticService _diagnostics = new();
     private readonly FpsMonitorService _fpsMonitor = new();
+    private readonly GameLibraryService _gameLibrary = new();
     private readonly DispatcherTimer _timer;
     private readonly DispatcherTimer _cleanupTimer;
     private readonly Forms.NotifyIcon _trayIcon;
@@ -55,8 +58,11 @@ public partial class MainWindow : Window
     private HwndSource? _windowSource;
     private ComboBox _overlayHotkeyCombo = null!;
     private CheckBox _reduceInputLagCheck = null!;
+    private CheckBox _notificationSoundCheck = null!;
+    private CheckBox _gameOverlayCheck = null!;
     private Button _navAbout = null!;
     private TextBlock _detectedGamesText = null!;
+    private StackPanel _gameExecutableList = null!;
     private const int OverlayHotkeyId = 0x4E42;
     private const int WmHotkey = 0x0312;
     private readonly Queue<SystemMetrics> _metricHistory = new();
@@ -64,6 +70,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        RemoveDashboardGameSelector();
         AutoDetectGameCheck.Content = "Ativar Boost automaticamente ao detectar qualquer jogo";
         CreateOverlayHotkeyControl();
         CreateAboutTab();
@@ -95,6 +102,7 @@ public partial class MainWindow : Window
             }
             await RunScheduledCleanupIfDueAsync();
             await CheckForUpdatesAsync();
+            await LoadGameExecutablesAsync();
         };
         SourceInitialized += (_, _) => RegisterOverlayHotkey();
     }
@@ -376,6 +384,9 @@ public partial class MainWindow : Window
         GameModeCheck.IsChecked = _settings.EnableGameMode;
         DisableCaptureCheck.IsChecked = _settings.DisableGameCapture;
         _reduceInputLagCheck.IsChecked = _settings.ReduceInputLag;
+        _notificationSoundCheck.IsChecked = _settings.NotificationSound;
+        _gameOverlayCheck.IsChecked = _settings.GameOverlay;
+        NotificationService.SoundEnabled = _settings.NotificationSound;
         ExtremeModeCheck.IsChecked = _settings.ExtremeMode;
         AutoDetectGameCheck.IsChecked = _settings.AutoDetectSelectedGame;
         ThermalProtectionCheck.IsChecked = _settings.ThermalProtection;
@@ -396,8 +407,26 @@ public partial class MainWindow : Window
         _reduceInputLagCheck.Unchecked += Settings_Changed;
         panel.Children.Add(_reduceInputLagCheck);
         panel.Children.Add(new TextBlock { Text = "Ativa temporizador de 1 ms e desliga a aceleração do mouse; tudo é restaurado ao desligar o Boost.", Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(24, 6, 0, 0) });
-        panel.Children.Add(new TextBlock { Text = "JOGOS DETECTADOS AUTOMATICAMENTE", Foreground = (Brush)FindResource("Red"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 18, 0, 7) });
+        _notificationSoundCheck = new CheckBox { Content = "Som das notificações", Margin = new Thickness(0, 18, 0, 0) };
+        _notificationSoundCheck.Checked += Settings_Changed; _notificationSoundCheck.Unchecked += Settings_Changed;
+        panel.Children.Add(_notificationSoundCheck);
+        _gameOverlayCheck = new CheckBox { Content = "Exibir card durante o jogo", Margin = new Thickness(0, 12, 0, 0) };
+        _gameOverlayCheck.Checked += Settings_Changed; _gameOverlayCheck.Unchecked += Settings_Changed;
+        panel.Children.Add(_gameOverlayCheck);
+        panel.Children.Add(new TextBlock { Text = "EXECUTÁVEIS DE JOGOS", Foreground = (Brush)FindResource("Red"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 18, 0, 7) });
+        var gameButtons = new WrapPanel();
+        var selectAll = new Button { Content = "SELECIONAR TODOS", Style = (Style)FindResource("Ghost"), Padding = new Thickness(9, 5, 9, 5) };
+        selectAll.Click += (_, _) => SelectAllGameExecutables();
+        var refresh = new Button { Content = "PROCURAR JOGOS", Style = (Style)FindResource("Ghost"), Padding = new Thickness(9, 5, 9, 5), Margin = new Thickness(7, 0, 0, 0) };
+        refresh.Click += async (_, _) => await LoadGameExecutablesAsync();
+        var add = new Button { Content = "ADICIONAR EXECUTÁVEL", Style = (Style)FindResource("Ghost"), Padding = new Thickness(9, 5, 9, 5), Margin = new Thickness(7, 0, 0, 0) };
+        add.Click += (_, _) => AddGameExecutable();
+        gameButtons.Children.Add(selectAll); gameButtons.Children.Add(refresh); gameButtons.Children.Add(add);
+        panel.Children.Add(gameButtons);
+        _gameExecutableList = new StackPanel();
+        panel.Children.Add(new ScrollViewer { Height = 170, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _gameExecutableList, Margin = new Thickness(0, 8, 0, 0) });
         _detectedGamesText = new TextBlock { Text = "Nenhum jogo em execução.", Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, LineHeight = 19 };
+        panel.Children.Add(new TextBlock { Text = "EM EXECUÇÃO AGORA", Foreground = (Brush)FindResource("Muted"), FontSize = 10, Margin = new Thickness(0, 10, 0, 4) });
         panel.Children.Add(_detectedGamesText);
         panel.Children.Add(new TextBlock { Text = "Tecla do monitor durante o jogo", Foreground = (Brush)FindResource("Muted"), Margin = new Thickness(0, 18, 0, 7) });
         _overlayHotkeyCombo = new ComboBox { Style = (Style)FindResource("DarkCombo") };
@@ -405,6 +434,57 @@ public partial class MainWindow : Window
         _overlayHotkeyCombo.SelectionChanged += Settings_Changed;
         panel.Children.Add(_overlayHotkeyCombo);
         panel.Children.Add(new TextBlock { Text = "F1 por padrão. Mostra ou oculta CPU, GPU, RAM e temperatura. FPS é exibido apenas quando houver uma fonte compatível.", Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0, 7, 0, 0) });
+    }
+
+    private void RemoveDashboardGameSelector()
+    {
+        if (GameProcessCombo.Parent is not FrameworkElement content || content.Parent is not Border card) return;
+        card.Visibility = Visibility.Collapsed;
+        if (card.Parent is UniformGrid grid) grid.Columns = 3;
+    }
+
+    private async Task LoadGameExecutablesAsync()
+    {
+        if (_gameExecutableList is null) return;
+        _gameExecutableList.Children.Clear();
+        _gameExecutableList.Children.Add(new TextBlock { Text = "Procurando jogos instalados…", Foreground = (Brush)FindResource("Muted") });
+        var scanned = await _gameLibrary.ScanAsync();
+        var paths = scanned.Select(game => game.Path).Concat(_settings.SelectedGameExecutables.Where(File.Exists)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var selectAllByDefault = _settings.SelectedGameExecutables.Count == 0;
+        if (selectAllByDefault) _settings.SelectedGameExecutables = paths.ToList();
+        _gameExecutableList.Children.Clear();
+        foreach (var path in paths.OrderBy(IOPath.GetFileNameWithoutExtension))
+        {
+            var check = new CheckBox { Content = IOPath.GetFileNameWithoutExtension(path), Tag = path, ToolTip = path, IsChecked = _settings.SelectedGameExecutables.Contains(path, StringComparer.OrdinalIgnoreCase), Margin = new Thickness(0, 4, 0, 4) };
+            check.Checked += GameExecutableSelectionChanged;
+            check.Unchecked += GameExecutableSelectionChanged;
+            _gameExecutableList.Children.Add(check);
+        }
+        if (paths.Length == 0) _gameExecutableList.Children.Add(new TextBlock { Text = "Nenhum executável encontrado. Use Adicionar executável.", Foreground = (Brush)FindResource("Muted") });
+        _settingsService.Save(_settings);
+    }
+
+    private void GameExecutableSelectionChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings || _gameExecutableList is null) return;
+        _settings.SelectedGameExecutables = _gameExecutableList.Children.OfType<CheckBox>().Where(check => check.IsChecked == true).Select(check => check.Tag?.ToString()).Where(path => !string.IsNullOrWhiteSpace(path)).Cast<string>().ToList();
+        _settingsService.Save(_settings);
+        SettingsStatusText.Text = $"{_settings.SelectedGameExecutables.Count} executável(is) selecionado(s).";
+    }
+
+    private void SelectAllGameExecutables()
+    {
+        foreach (var check in _gameExecutableList.Children.OfType<CheckBox>()) check.IsChecked = true;
+    }
+
+    private void AddGameExecutable()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Executáveis (*.exe)|*.exe", Title = "Selecione o executável do jogo", Multiselect = true };
+        if (dialog.ShowDialog(this) != true) return;
+        foreach (var path in dialog.FileNames)
+            if (!_settings.SelectedGameExecutables.Contains(path, StringComparer.OrdinalIgnoreCase)) _settings.SelectedGameExecutables.Add(path);
+        _settingsService.Save(_settings);
+        _ = LoadGameExecutablesAsync();
     }
 
     private void CreateAboutTab()
@@ -465,6 +545,9 @@ public partial class MainWindow : Window
         _settings.EnableGameMode = GameModeCheck.IsChecked == true;
         _settings.DisableGameCapture = DisableCaptureCheck.IsChecked == true;
         _settings.ReduceInputLag = _reduceInputLagCheck.IsChecked == true;
+        _settings.NotificationSound = _notificationSoundCheck.IsChecked == true;
+        _settings.GameOverlay = _gameOverlayCheck.IsChecked == true;
+        NotificationService.SoundEnabled = _settings.NotificationSound;
         _settings.ExtremeMode = ExtremeModeCheck.IsChecked == true;
         _settings.AutoDetectSelectedGame = AutoDetectGameCheck.IsChecked == true;
         _settings.ThermalProtection = ThermalProtectionCheck.IsChecked == true;
@@ -483,7 +566,7 @@ public partial class MainWindow : Window
 
     private BoostOptions CreateBoostOptions()
     {
-        var gameIds = _advisor.FindRunningGames().Select(game => game.Id).ToArray();
+        var gameIds = _advisor.FindRunningGames(_settings.SelectedGameExecutables).Select(game => game.Id).ToArray();
         return new(_settings.UseHighPerformancePlan, _settings.EnableGameMode, _settings.DisableGameCapture, _settings.ReduceInputLag, _settings.ExtremeMode, gameIds);
     }
 
@@ -491,7 +574,7 @@ public partial class MainWindow : Window
 
     private void RefreshGames()
     {
-        var detected = _advisor.FindRunningGames();
+        var detected = _advisor.FindRunningGames(_settings.SelectedGameExecutables);
         var games = detected.Select(p => new GameProcessItem(p.Id, $"{p.Name}  •  {p.MemoryMb:0} MB")).ToList();
         GameProcessCombo.ItemsSource = games;
         GameProcessCombo.SelectedItem = games.FirstOrDefault();
@@ -511,7 +594,7 @@ public partial class MainWindow : Window
 
     private async Task MonitorAutoGameAsync()
     {
-        var games = _advisor.FindRunningGames();
+        var games = _advisor.FindRunningGames(_settings.SelectedGameExecutables);
         var running = games.Count > 0;
         if (_boost.IsActive) _boost.UpdateGamePriorities(games.Select(game => game.Id));
         RefreshGames();
@@ -539,7 +622,7 @@ public partial class MainWindow : Window
         _closedApps.AddRange(await _advisor.CloseSelectedAsync(matches, _settings.ProtectedProcesses));
     }
 
-    private string CurrentGameName() => _advisor.FindRunningGames().OrderByDescending(game => game.MemoryMb).FirstOrDefault()?.Name ?? string.Empty;
+    private string CurrentGameName() => _advisor.FindRunningGames(_settings.SelectedGameExecutables).OrderByDescending(game => game.MemoryMb).FirstOrDefault()?.Name ?? string.Empty;
 
     private IReadOnlyList<string> ProfileProcesses(string? gameName)
     {
@@ -615,6 +698,7 @@ public partial class MainWindow : Window
 
     private void UpdateGameOverlay(SystemMetrics metrics)
     {
+        if (!_settings.GameOverlay) { _fpsMonitor.Monitor(null); _gameOverlay.Hide(); return; }
         var gameName = CurrentGameName();
         var gameProcessId = FindProcessId(gameName);
         if (!_boost.IsActive || gameProcessId is null) { _fpsMonitor.Monitor(null); _gameOverlay.Hide(); _overlayNotificationGame = null; _telemetryOverlayVisible = false; return; }
@@ -647,6 +731,7 @@ public partial class MainWindow : Window
     {
         if (message != WmHotkey || wParam.ToInt32() != OverlayHotkeyId) return IntPtr.Zero;
         handled = true;
+        if (!_settings.GameOverlay) return IntPtr.Zero;
         var gameName = CurrentGameName();
         if (!_boost.IsActive || !IsProcessRunning(gameName))
         {

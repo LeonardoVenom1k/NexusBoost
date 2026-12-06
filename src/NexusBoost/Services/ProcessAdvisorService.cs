@@ -52,11 +52,11 @@ public sealed class ProcessAdvisorService
             try { if (File.Exists(app.ExecutablePath)) Process.Start(new ProcessStartInfo(app.ExecutablePath) { UseShellExecute = true }); } catch { }
     }
 
-    public IReadOnlyList<ProcessSuggestion> FindRunningGames()
+    public IReadOnlyList<ProcessSuggestion> FindRunningGames(IReadOnlyCollection<string>? selectedExecutables = null)
     {
         return Process.GetProcesses()
             .Where(p => !IsProtected(p.ProcessName))
-            .Select(TryMapGame)
+            .Select(p => TryMapGame(p, selectedExecutables))
             .Where(p => p is not null)
             .Cast<ProcessSuggestion>()
             .OrderBy(p => p.Name)
@@ -64,14 +64,15 @@ public sealed class ProcessAdvisorService
             .ToList();
     }
 
-    private static ProcessSuggestion? TryMapGame(Process process)
+    private static ProcessSuggestion? TryMapGame(Process process, IReadOnlyCollection<string>? selectedExecutables)
     {
         try
         {
             if (process.MainWindowHandle == IntPtr.Zero || process.WorkingSet64 < 120 * 1024 * 1024) return null;
             var path = process.MainModule?.FileName ?? string.Empty;
-            if (!KnownGames.Contains(process.ProcessName) && !GamePathMarkers.Any(marker => path.Contains(marker, StringComparison.OrdinalIgnoreCase))) return null;
-            return new ProcessSuggestion(process.Id, process.ProcessName, process.WorkingSet64 / 1024d / 1024d, false);
+            var selected = selectedExecutables is { Count: > 0 } && selectedExecutables.Contains(path, StringComparer.OrdinalIgnoreCase);
+            if (!selected && !KnownGames.Contains(process.ProcessName) && !GamePathMarkers.Any(marker => path.Contains(marker, StringComparison.OrdinalIgnoreCase))) return null;
+            return new ProcessSuggestion(process.Id, process.ProcessName, process.WorkingSet64 / 1024d / 1024d, false, path);
         }
         catch { return null; }
         finally { process.Dispose(); }
@@ -91,7 +92,7 @@ public sealed class ProcessAdvisorService
     private static bool IsProtected(string name) => Protected.Contains(name) || name.StartsWith("NexusBoost", StringComparison.OrdinalIgnoreCase);
 }
 
-public sealed record ProcessSuggestion(int Id, string Name, double MemoryMb, bool Selected)
+public sealed record ProcessSuggestion(int Id, string Name, double MemoryMb, bool Selected, string ExecutablePath = "")
 {
     public string DisplayName => $"{Name}  •  {MemoryMb:0} MB";
 }

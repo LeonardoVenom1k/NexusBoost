@@ -7,12 +7,14 @@ namespace NexusBoost.Services;
 
 public static class NotificationService
 {
+    public static bool SoundEnabled { get; set; } = true;
     private static readonly object Sync = new();
     private static SoundPlayer? _player;
     private static Stream? _soundStream;
 
     public static void Play()
     {
+        if (!SoundEnabled) return;
         try
         {
             EnsurePlayer();
