@@ -18,8 +18,8 @@ public sealed class SystemMonitorService : IDisposable
         GlobalMemoryStatusEx(memoryStatus);
         var drive = DriveInfo.GetDrives().FirstOrDefault(d => d.IsReady && d.Name.Equals(Path.GetPathRoot(Environment.SystemDirectory), StringComparison.OrdinalIgnoreCase));
         var disk = drive is null ? 0 : (double)(drive.TotalSize - drive.AvailableFreeSpace) / drive.TotalSize * 100;
-        var (cpuTemperature, gpuTemperature) = ReadTemperatures();
-        return new SystemMetrics(Math.Clamp(ReadCpu(), 0, 100), memoryStatus.MemoryLoad, Math.Clamp(disk, 0, 100), cpuTemperature, gpuTemperature);
+        var (cpuTemperature, gpuTemperature, gpuLoad) = ReadHardwareSensors();
+        return new SystemMetrics(Math.Clamp(ReadCpu(), 0, 100), memoryStatus.MemoryLoad, Math.Clamp(disk, 0, 100), cpuTemperature, gpuTemperature, gpuLoad);
     }
 
     public PcInformation ReadPcInformation()
@@ -32,10 +32,11 @@ public sealed class SystemMonitorService : IDisposable
         return new(Environment.MachineName, windows, cpu, gpu, memory.TotalPhysical / 1024d / 1024d / 1024d);
     }
 
-    private (double? Cpu, double? Gpu) ReadTemperatures()
+    private (double? Cpu, double? Gpu, double? GpuLoad) ReadHardwareSensors()
     {
         double? cpu = null;
         double? gpu = null;
+        double? gpuLoad = null;
         foreach (var hardware in _computer.Hardware)
         {
             hardware.Update();
@@ -44,13 +45,16 @@ public sealed class SystemMonitorService : IDisposable
                 .Where(s => s.SensorType == SensorType.Temperature && s.Value.HasValue)
                 .Select(s => (double)s.Value!.Value)
                 .ToList();
-            if (temperatures.Count == 0) continue;
-            var hottest = temperatures.Max();
-            if (hardware.HardwareType == HardwareType.Cpu) cpu = cpu.HasValue ? Math.Max(cpu.Value, hottest) : hottest;
+            var hottest = temperatures.Count == 0 ? (double?)null : temperatures.Max();
+            if (hardware.HardwareType == HardwareType.Cpu && hottest.HasValue) cpu = cpu.HasValue ? Math.Max(cpu.Value, hottest.Value) : hottest.Value;
             if (hardware.HardwareType is HardwareType.GpuAmd or HardwareType.GpuNvidia or HardwareType.GpuIntel)
-                gpu = gpu.HasValue ? Math.Max(gpu.Value, hottest) : hottest;
+            {
+                if (hottest.HasValue) gpu = gpu.HasValue ? Math.Max(gpu.Value, hottest.Value) : hottest.Value;
+                var load = hardware.Sensors.Where(s => s.SensorType == SensorType.Load && s.Value.HasValue && s.Name.Contains("Core", StringComparison.OrdinalIgnoreCase)).Select(s => (double)s.Value!.Value).DefaultIfEmpty(-1).Max();
+                if (load >= 0) gpuLoad = load;
+            }
         }
-        return (cpu, gpu);
+        return (cpu, gpu, gpuLoad);
     }
 
     public void Dispose() => _computer.Close();
@@ -88,5 +92,5 @@ public sealed class SystemMonitorService : IDisposable
     }
 }
 
-public sealed record SystemMetrics(double Cpu, double Memory, double Disk, double? CpuTemperature, double? GpuTemperature);
+public sealed record SystemMetrics(double Cpu, double Memory, double Disk, double? CpuTemperature, double? GpuTemperature, double? GpuLoad);
 public sealed record PcInformation(string ComputerName, string Windows, string Processor, string GraphicsCard, double InstalledMemoryGb);
