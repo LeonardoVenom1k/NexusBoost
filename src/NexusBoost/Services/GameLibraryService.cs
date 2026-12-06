@@ -13,18 +13,24 @@ public sealed class GameLibraryService
         var games = new Dictionary<string, GameExecutable>(StringComparer.OrdinalIgnoreCase);
         foreach (var root in roots)
         {
+            var candidates = new List<(string Path, long Size, string Group)>();
             foreach (var path in EnumerateExecutables(root))
             {
                 try
                 {
                     var name = Path.GetFileNameWithoutExtension(path);
                     if (IgnoredNames.Any(item => name.Contains(item, StringComparison.OrdinalIgnoreCase))) continue;
-                    if (new FileInfo(path).Length < 1024 * 1024) continue;
-                    games[path] = new(name, path);
-                    if (games.Count >= 600) break;
+                    var size = new FileInfo(path).Length;
+                    if (size < 5 * 1024 * 1024) continue;
+                    var relative = Path.GetRelativePath(root, path);
+                    var group = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
+                    candidates.Add((path, size, group));
                 }
                 catch { }
             }
+            foreach (var candidate in candidates.GroupBy(item => item.Group, StringComparer.OrdinalIgnoreCase).SelectMany(group => group.OrderByDescending(item => item.Size).Take(2)))
+                games[candidate.Path] = new(Path.GetFileNameWithoutExtension(candidate.Path), candidate.Path);
+            if (games.Count >= 600) break;
         }
         return games.Values.OrderBy(game => game.Name).ToArray();
     });

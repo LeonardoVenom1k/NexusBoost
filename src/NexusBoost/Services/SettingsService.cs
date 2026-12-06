@@ -72,6 +72,8 @@ public sealed class UserSettings
     public string OverlayHotkey { get; set; } = "F1";
     public string SelectedGameName { get; set; } = string.Empty;
     public List<string> SelectedGameExecutables { get; set; } = [];
+    public List<string> ManuallyAddedGameExecutables { get; set; } = [];
+    public bool GameExecutableSelectionInitialized { get; set; }
     public List<string> ProtectedProcesses { get; set; } = ["discord", "steam", "explorer"];
     public List<string> AutoCloseProcesses { get; set; } = [];
     public Dictionary<string, List<string>> GameProfiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);

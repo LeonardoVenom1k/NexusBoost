@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using LibreHardwareMonitor.Hardware;
+using System.Management;
 
 namespace NexusBoost.Services;
 
@@ -61,7 +62,26 @@ public sealed class SystemMonitorService : IDisposable
                 if (load >= 0) gpuLoad = load;
             }
         }
+        cpu ??= ReadAcpiTemperature();
         return (cpu, gpu, gpuLoad);
+    }
+
+    private static double? ReadAcpiTemperature()
+    {
+        try
+        {
+            using var searcher = new ManagementObjectSearcher(@"root\WMI", "SELECT CurrentTemperature FROM MSAcpi_ThermalZoneTemperature");
+            var values = new List<double>();
+            foreach (ManagementObject item in searcher.Get())
+            {
+                if (item["CurrentTemperature"] is not uint raw) continue;
+                var celsius = raw / 10d - 273.15d;
+                if (celsius is >= 10 and <= 115) values.Add(celsius);
+                item.Dispose();
+            }
+            return values.Count == 0 ? null : values.Max();
+        }
+        catch { return null; }
     }
 
     private static IEnumerable<IHardware> EnumerateHardware(IEnumerable<IHardware> hardware)

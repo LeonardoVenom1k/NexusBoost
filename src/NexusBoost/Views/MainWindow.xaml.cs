@@ -449,13 +449,19 @@ public partial class MainWindow : Window
         _gameExecutableList.Children.Clear();
         _gameExecutableList.Children.Add(new TextBlock { Text = "Procurando jogos instalados…", Foreground = (Brush)FindResource("Muted") });
         var scanned = await _gameLibrary.ScanAsync();
-        var paths = scanned.Select(game => game.Path).Concat(_settings.SelectedGameExecutables.Where(File.Exists)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        var selectAllByDefault = _settings.SelectedGameExecutables.Count == 0;
-        if (selectAllByDefault) _settings.SelectedGameExecutables = paths.ToList();
+        _settings.ManuallyAddedGameExecutables = _settings.ManuallyAddedGameExecutables.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var paths = scanned.Select(game => game.Path).Concat(_settings.ManuallyAddedGameExecutables).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        _settings.SelectedGameExecutables = _settings.SelectedGameExecutables.Where(path => paths.Contains(path, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (!_settings.GameExecutableSelectionInitialized)
+        {
+            _settings.SelectedGameExecutables = paths.ToList();
+            _settings.GameExecutableSelectionInitialized = true;
+        }
         _gameExecutableList.Children.Clear();
         foreach (var path in paths.OrderBy(IOPath.GetFileNameWithoutExtension))
         {
-            var check = new CheckBox { Content = IOPath.GetFileNameWithoutExtension(path), Tag = path, ToolTip = path, IsChecked = _settings.SelectedGameExecutables.Contains(path, StringComparer.OrdinalIgnoreCase), Margin = new Thickness(0, 4, 0, 4) };
+            var folder = Directory.GetParent(path)?.Parent?.Name ?? Directory.GetParent(path)?.Name ?? "Jogo";
+            var check = new CheckBox { Content = $"{IOPath.GetFileNameWithoutExtension(path)}  —  {folder}", Tag = path, ToolTip = path, IsChecked = _settings.SelectedGameExecutables.Contains(path, StringComparer.OrdinalIgnoreCase), Margin = new Thickness(0, 4, 0, 4) };
             check.Checked += GameExecutableSelectionChanged;
             check.Unchecked += GameExecutableSelectionChanged;
             _gameExecutableList.Children.Add(check);
@@ -482,7 +488,10 @@ public partial class MainWindow : Window
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Executáveis (*.exe)|*.exe", Title = "Selecione o executável do jogo", Multiselect = true };
         if (dialog.ShowDialog(this) != true) return;
         foreach (var path in dialog.FileNames)
+        {
+            if (!_settings.ManuallyAddedGameExecutables.Contains(path, StringComparer.OrdinalIgnoreCase)) _settings.ManuallyAddedGameExecutables.Add(path);
             if (!_settings.SelectedGameExecutables.Contains(path, StringComparer.OrdinalIgnoreCase)) _settings.SelectedGameExecutables.Add(path);
+        }
         _settingsService.Save(_settings);
         _ = LoadGameExecutablesAsync();
     }

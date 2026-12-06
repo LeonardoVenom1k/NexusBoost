@@ -70,8 +70,9 @@ public sealed class ProcessAdvisorService
         {
             if (process.MainWindowHandle == IntPtr.Zero || process.WorkingSet64 < 120 * 1024 * 1024) return null;
             var path = process.MainModule?.FileName ?? string.Empty;
-            var selected = selectedExecutables is { Count: > 0 } && selectedExecutables.Contains(path, StringComparer.OrdinalIgnoreCase);
-            if (!selected && !KnownGames.Contains(process.ProcessName) && !GamePathMarkers.Any(marker => path.Contains(marker, StringComparison.OrdinalIgnoreCase))) return null;
+            if (selectedExecutables is null || selectedExecutables.Count == 0) return null;
+            var selected = selectedExecutables.Contains(path, StringComparer.OrdinalIgnoreCase);
+            if (!selected) return null;
             return new ProcessSuggestion(process.Id, process.ProcessName, process.WorkingSet64 / 1024d / 1024d, false, path);
         }
         catch { return null; }
