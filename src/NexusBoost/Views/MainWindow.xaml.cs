@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -24,13 +25,19 @@ public partial class MainWindow : Window
     private readonly ProcessAdvisorService _advisor = new();
     private readonly SettingsService _settingsService = new();
     private readonly UpdateService _updateService = new();
+    private readonly NetworkDiagnosticService _network = new();
     private readonly DispatcherTimer _timer;
     private readonly DispatcherTimer _cleanupTimer;
     private readonly Forms.NotifyIcon _trayIcon;
     private UserSettings _settings = new();
     private CleanupScan? _scan;
+    private IReadOnlyList<ProcessSuggestion> _backgroundApps = [];
+    private readonly List<ClosedApplication> _closedApps = [];
     private bool _allowClose;
     private bool _loadingSettings = true;
+    private bool _autoBoostManaged;
+    private bool _thermalRestoring;
+    private bool _thermalBlockedGame;
 
     public MainWindow()
     {
@@ -41,7 +48,7 @@ public partial class MainWindow : Window
         var pc = _monitor.ReadPcInformation();
         PcInformationText.Text = $"Nome do computador: {pc.ComputerName}\nWindows: {pc.Windows}\nProcessador: {pc.Processor}\nPlaca de vídeo: {pc.GraphicsCard}\nMemória instalada: {pc.InstalledMemoryGb:0.#} GB";
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
-        _timer.Tick += (_, _) => UpdateMetrics();
+        _timer.Tick += async (_, _) => { UpdateMetrics(); await MonitorAutoGameAsync(); };
         _timer.Start();
         _cleanupTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         _cleanupTimer.Tick += async (_, _) => await RunScheduledCleanupIfDueAsync();
@@ -53,9 +60,10 @@ public partial class MainWindow : Window
         {
             if (_settings.ReactivateBoostOnLaunch && !_boost.IsActive)
             {
+                await CloseProfileAppsAsync();
                 var result = await _boost.ActivateAsync(CreateBoostOptions());
                 if (result.Success) RefreshBoostState();
-                else SettingsStatusText.Text = result.Message;
+                else { ReopenClosedApps(); SettingsStatusText.Text = result.Message; }
             }
             await RunScheduledCleanupIfDueAsync();
             await CheckForUpdatesAsync();
@@ -73,6 +81,9 @@ public partial class MainWindow : Window
         TemperatureText.Text = $"CPU {cpuTemp}  •  GPU {gpuTemp}";
         var hottest = Math.Max(value.CpuTemperature ?? 0, value.GpuTemperature ?? 0);
         TemperatureText.Foreground = hottest >= 90 ? (Brush)FindResource("Red") : hottest >= 80 ? System.Windows.Media.Brushes.Orange : (Brush)FindResource("Text");
+        BottleneckText.Text = BuildBottleneckText(value);
+        if (_settings.ThermalProtection && _boost.IsActive && hottest >= _settings.MaximumTemperatureC && !_thermalRestoring)
+            _ = RestoreForTemperatureAsync(hottest);
         UptimeText.Text = TimeSpan.FromMilliseconds(Environment.TickCount64).ToString(@"d\.hh\:mm\:ss");
     }
 
@@ -82,9 +93,18 @@ public partial class MainWindow : Window
             "O Modo Extremo solicitará permissão de administrador para aplicar energia máxima, desligar Power Throttling, priorizar jogos e pausar SysMain e indexação. Tudo será restaurado ao desligar o Boost. Deseja continuar?",
             "Ativar Modo Extremo", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         BoostButton.IsEnabled = false;
-        var result = _boost.IsActive
-            ? await _boost.RestoreAsync()
-            : await _boost.ActivateAsync(CreateBoostOptions());
+        OptimizationResult result;
+        if (_boost.IsActive)
+        {
+            result = await _boost.RestoreAsync();
+            if (result.Success) ReopenClosedApps();
+        }
+        else
+        {
+            await CloseProfileAppsAsync();
+            result = await _boost.ActivateAsync(CreateBoostOptions());
+            if (!result.Success) ReopenClosedApps();
+        }
         BoostButton.IsEnabled = true;
         if (!result.Success)
         {
@@ -130,9 +150,47 @@ public partial class MainWindow : Window
 
     private void SuggestionsButton_Click(object sender, RoutedEventArgs e)
     {
-        var apps = _advisor.FindSuggestions();
-        AppsText.Text = apps.Count == 0 ? "Nenhum aplicativo pesado com janela aberta foi encontrado."
-            : string.Join("  •  ", apps.Take(5).Select(p => $"{p.Name} ({p.MemoryMb:0} MB)"));
+        RefreshBackgroundApps();
+    }
+
+    private void RefreshBackgroundApps()
+    {
+        _backgroundApps = _advisor.FindSuggestions();
+        BackgroundAppsList.ItemsSource = _backgroundApps;
+        AppsText.Text = _backgroundApps.Count == 0 ? "Nenhum aplicativo pesado com janela aberta foi encontrado." : "Selecione os aplicativos que podem ser fechados com segurança.";
+    }
+
+    private async void CloseSelectedApps_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = BackgroundAppsList.SelectedItems.Cast<ProcessSuggestion>().ToList();
+        var closed = await _advisor.CloseSelectedAsync(selected, _settings.ProtectedProcesses);
+        _closedApps.AddRange(closed);
+        AppsText.Text = closed.Count == 0 ? "Nenhum aplicativo foi fechado. Janelas que não responderam foram preservadas." : $"{closed.Count} aplicativo(s) fechado(s) e prontos para restauração.";
+        RefreshBackgroundApps();
+    }
+
+    private void SaveProfileApps_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.AutoCloseProcesses = BackgroundAppsList.SelectedItems.Cast<ProcessSuggestion>().Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        _settingsService.Save(_settings);
+        AppsText.Text = $"Perfil salvo com {_settings.AutoCloseProcesses.Count} aplicativo(s).";
+    }
+
+    private void ReopenApps_Click(object sender, RoutedEventArgs e) => ReopenClosedApps();
+
+    private async void NetworkTest_Click(object sender, RoutedEventArgs e)
+    {
+        NetworkText.Text = "Testando conexão…";
+        var result = await _network.TestAsync();
+        NetworkText.Text = result.SuccessfulSamples == 0 ? "Sem resposta do servidor de teste." : $"Ping {result.AverageMs:0} ms  •  Jitter {result.JitterMs:0.0} ms  •  Perda {result.PacketLossPercent:0}%";
+    }
+
+    private async void ScanGamingCaches_Click(object sender, RoutedEventArgs e)
+    {
+        CleanupText.Text = "Analisando caches gráficos…";
+        _scan = await _cleanup.ScanGamingCachesAsync();
+        CleanupText.Text = $"Caches gráficos: {FormatBytes(_scan.Bytes)} em {_scan.Files.Count:N0} arquivos.";
+        CleanButton.IsEnabled = _scan.Files.Count > 0;
     }
 
     private void Nav_Click(object sender, RoutedEventArgs e)
@@ -212,6 +270,7 @@ public partial class MainWindow : Window
                 return;
             }
         }
+        ReopenClosedApps();
         _allowClose = true;
         _trayIcon.Visible = false;
         _trayIcon.Dispose();
@@ -241,6 +300,10 @@ public partial class MainWindow : Window
         GameModeCheck.IsChecked = _settings.EnableGameMode;
         DisableCaptureCheck.IsChecked = _settings.DisableGameCapture;
         ExtremeModeCheck.IsChecked = _settings.ExtremeMode;
+        AutoDetectGameCheck.IsChecked = _settings.AutoDetectSelectedGame;
+        ThermalProtectionCheck.IsChecked = _settings.ThermalProtection;
+        TemperatureLimitCombo.SelectedIndex = _settings.MaximumTemperatureC switch { 85 => 0, 88 => 1, 90 => 2, 95 => 4, _ => 3 };
+        ProtectedProcessesText.Text = string.Join(", ", _settings.ProtectedProcesses);
         AutomaticUpdatesCheck.IsChecked = _settings.AutomaticUpdates;
         GitHubRepositoryText.Text = _settings.GitHubRepository;
         CleanupIntervalCombo.SelectedIndex = _settings.CleanupIntervalHours switch { 6 => 0, 12 => 1, 72 => 3, 168 => 4, _ => 2 };
@@ -270,6 +333,10 @@ public partial class MainWindow : Window
         _settings.EnableGameMode = GameModeCheck.IsChecked == true;
         _settings.DisableGameCapture = DisableCaptureCheck.IsChecked == true;
         _settings.ExtremeMode = ExtremeModeCheck.IsChecked == true;
+        _settings.AutoDetectSelectedGame = AutoDetectGameCheck.IsChecked == true;
+        _settings.ThermalProtection = ThermalProtectionCheck.IsChecked == true;
+        _settings.MaximumTemperatureC = TemperatureLimitCombo.SelectedItem is ComboBoxItem temperature && int.TryParse(temperature.Tag?.ToString(), out var maximum) ? maximum : 92;
+        _settings.ProtectedProcesses = ProtectedProcessesText.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         _settings.AutomaticUpdates = AutomaticUpdatesCheck.IsChecked == true;
         _settings.GitHubRepository = GitHubRepositoryText.Text.Trim();
         _settings.CleanupIntervalHours = CleanupIntervalCombo.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out var hours) ? hours : 24;
@@ -293,6 +360,74 @@ public partial class MainWindow : Window
         var games = _advisor.FindRunningGames().Select(p => new GameProcessItem(p.Id, $"{p.Name}  •  {p.MemoryMb:0} MB")).ToList();
         GameProcessCombo.ItemsSource = games;
         GameProcessCombo.SelectedItem = games.FirstOrDefault(g => g.ProcessId == selectedId);
+        if (GameProcessCombo.SelectedItem is null && !string.IsNullOrWhiteSpace(_settings.SelectedGameName))
+            GameProcessCombo.SelectedItem = games.FirstOrDefault(g => g.DisplayName.StartsWith(_settings.SelectedGameName + "  •", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void GameProcessCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingSettings || GameProcessCombo.SelectedItem is not GameProcessItem game) return;
+        _settings.SelectedGameName = game.DisplayName.Split("  •")[0];
+        _settingsService.Save(_settings);
+    }
+
+    private async Task MonitorAutoGameAsync()
+    {
+        if (!_settings.AutoDetectSelectedGame || string.IsNullOrWhiteSpace(_settings.SelectedGameName)) return;
+        var processes = Process.GetProcessesByName(_settings.SelectedGameName);
+        var running = processes.Length > 0;
+        foreach (var process in processes) process.Dispose();
+        if (!running) _thermalBlockedGame = false;
+        if (_thermalBlockedGame) return;
+        if (running && !_boost.IsActive)
+        {
+            await CloseProfileAppsAsync();
+            var result = await _boost.ActivateAsync(CreateBoostOptions());
+            if (result.Success) { _autoBoostManaged = true; RefreshBoostState(); }
+            else ReopenClosedApps();
+        }
+        else if (!running && _boost.IsActive && _autoBoostManaged)
+        {
+            var result = await _boost.RestoreAsync();
+            if (result.Success) { _autoBoostManaged = false; ReopenClosedApps(); RefreshBoostState(); }
+        }
+    }
+
+    private async Task CloseProfileAppsAsync()
+    {
+        if (_settings.AutoCloseProcesses.Count == 0) return;
+        var matches = _advisor.FindSuggestions().Where(p => _settings.AutoCloseProcesses.Contains(p.Name, StringComparer.OrdinalIgnoreCase));
+        _closedApps.AddRange(await _advisor.CloseSelectedAsync(matches, _settings.ProtectedProcesses));
+    }
+
+    private void ReopenClosedApps()
+    {
+        _advisor.Reopen(_closedApps);
+        _closedApps.Clear();
+    }
+
+    private async Task RestoreForTemperatureAsync(double temperature)
+    {
+        _thermalRestoring = true;
+        var result = await _boost.RestoreAsync();
+        if (result.Success)
+        {
+            ReopenClosedApps();
+            RefreshBoostState();
+            _autoBoostManaged = false;
+            _thermalBlockedGame = true;
+            MessageBox.Show($"O Boost foi restaurado porque a temperatura atingiu {temperature:0} °C.", "Proteção térmica", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        _thermalRestoring = false;
+    }
+
+    private static string BuildBottleneckText(SystemMetrics value)
+    {
+        if (Math.Max(value.CpuTemperature ?? 0, value.GpuTemperature ?? 0) >= 90) return "Limite provável: temperatura";
+        if (value.Memory >= 92) return "Limite provável: memória RAM";
+        if (value.GpuLoad >= 93) return "Limite provável: placa de vídeo";
+        if (value.Cpu >= 93 && (value.GpuLoad ?? 0) < 85) return "Limite provável: processador";
+        return "Sistema sem gargalo evidente";
     }
 
     private async Task RunScheduledCleanupIfDueAsync()
