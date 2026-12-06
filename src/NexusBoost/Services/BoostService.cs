@@ -13,15 +13,24 @@ public sealed partial class BoostService
     public bool IsActive => _snapshot is not null;
     public DateTime? ActivatedAt => _snapshot?.ActivatedAt;
 
-    private static readonly (string Key, string Name, int Value)[] GameModeValues =
+    private static readonly RegistryChange[] GameModeValues =
     [
-        (@"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1),
-        (@"Software\Microsoft\GameBar", "AllowAutoGameMode", 1)
+        new(@"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1, RegistryValueKind.DWord),
+        new(@"Software\Microsoft\GameBar", "AllowAutoGameMode", 1, RegistryValueKind.DWord)
     ];
-    private static readonly (string Key, string Name, int Value)[] CaptureValues =
+    private static readonly RegistryChange[] CaptureValues =
     [
-        (@"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 0),
-        (@"System\GameConfigStore", "GameDVR_Enabled", 0)
+        new(@"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", 0, RegistryValueKind.DWord),
+        new(@"System\GameConfigStore", "GameDVR_Enabled", 0, RegistryValueKind.DWord)
+    ];
+    private static readonly RegistryChange[] ExtremeValues =
+    [
+        new(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 0, RegistryValueKind.DWord),
+        new(@"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects", "VisualFXSetting", 2, RegistryValueKind.DWord),
+        new(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarAnimations", 0, RegistryValueKind.DWord),
+        new(@"Control Panel\Desktop\WindowMetrics", "MinAnimate", "0", RegistryValueKind.String),
+        new(@"Control Panel\Desktop", "MenuShowDelay", "0", RegistryValueKind.String),
+        new(@"Control Panel\Desktop", "DragFullWindows", "0", RegistryValueKind.String)
     ];
 
     public async Task<OptimizationResult> ActivateAsync(BoostOptions options)
@@ -38,6 +47,7 @@ public sealed partial class BoostService
 
             if (options.EnableGameMode) ApplyRegistryValues(GameModeValues, registryValues);
             if (options.DisableGameCapture) ApplyRegistryValues(CaptureValues, registryValues);
+            if (options.ExtremeMode) ApplyRegistryValues(ExtremeValues, registryValues);
             ProcessPrioritySnapshot? processPriority = null;
             if (options.GameProcessId is int processId)
                 processPriority = ApplyProcessPriority(processId);
@@ -75,17 +85,17 @@ public sealed partial class BoostService
         }
     }
 
-    private static void ApplyRegistryValues(IEnumerable<(string Key, string Name, int Value)> values, List<RegistryValueSnapshot> snapshots)
+    private static void ApplyRegistryValues(IEnumerable<RegistryChange> values, List<RegistryValueSnapshot> snapshots)
     {
-        foreach (var (keyPath, valueName, newValue) in values)
+        foreach (var change in values)
         {
-            using var key = Registry.CurrentUser.CreateSubKey(keyPath, true) ?? throw new InvalidOperationException($"Não foi possível acessar {keyPath}.");
+            using var key = Registry.CurrentUser.CreateSubKey(change.KeyPath, true) ?? throw new InvalidOperationException($"Não foi possível acessar {change.KeyPath}.");
             var names = key.GetValueNames();
-            var existed = names.Contains(valueName, StringComparer.OrdinalIgnoreCase);
-            var previous = existed ? key.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames) : null;
-            var kind = existed ? key.GetValueKind(valueName) : RegistryValueKind.DWord;
-            snapshots.Add(new(keyPath, valueName, existed, previous, kind));
-            key.SetValue(valueName, newValue, RegistryValueKind.DWord);
+            var existed = names.Contains(change.ValueName, StringComparer.OrdinalIgnoreCase);
+            var previous = existed ? key.GetValue(change.ValueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames) : null;
+            var kind = existed ? key.GetValueKind(change.ValueName) : change.ValueKind;
+            snapshots.Add(new(change.KeyPath, change.ValueName, existed, previous, kind));
+            key.SetValue(change.ValueName, change.Value, change.ValueKind);
         }
     }
 
@@ -143,5 +153,7 @@ public sealed partial class BoostService
 
     [GeneratedRegex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")]
     private static partial Regex PowerGuidRegex();
+
+    private sealed record RegistryChange(string KeyPath, string ValueName, object Value, RegistryValueKind ValueKind);
 }
 

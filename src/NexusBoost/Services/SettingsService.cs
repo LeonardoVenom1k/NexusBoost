@@ -59,5 +59,6 @@ public sealed class UserSettings
     public bool UseHighPerformancePlan { get; set; } = true;
     public bool EnableGameMode { get; set; } = true;
     public bool DisableGameCapture { get; set; } = true;
+    public bool ExtremeMode { get; set; }
     public DateTime? LastCleanupUtc { get; set; }
 }
