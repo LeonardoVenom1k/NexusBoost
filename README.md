@@ -1,6 +1,6 @@
 # NexusBoost
 
-> Versão atual: 1.9.3
+> Versão atual: 1.9.5
 
 O NexusBoost solicita permissão administrativa uma vez ao abrir. Isso permite acessar sensores de hardware e capturar FPS real do processo selecionado com o PresentMon oficial.
 
@@ -10,8 +10,9 @@ NexusBoost prepara o PC para jogos com uma interface moderna em preto e vermelho
 
 ## Recursos
 
-- Monitoramento ao vivo de CPU, GPU, memória, disco e temperaturas.
+- Monitoramento ao vivo de CPU, GPU, memória, disco e temperaturas, com leitura adicional pela API AMD ADL.
 - Modo Boost reversível com restauração automática.
+- Confirmação pós-aplicação: o painel informa apenas ajustes relidos e validados no Windows.
 - Modo Extremo administrativo com snapshot e restauração.
 - Perfis de aplicativos em segundo plano separados por jogo.
 - Diagnóstico de energia, armazenamento, RAM, HAGS, rede e inicialização.
@@ -40,5 +41,5 @@ Veja o [Manual do Produto](docs/MANUAL.md), a [Arquitetura](docs/ARQUITETURA.md)
 
 ## Segurança
 
-O NexusBoost evita ajustes sem benefício comprovado. Alterações do Boost são registradas e restauradas; aplicativos são fechados normalmente e podem ser reabertos. Overclock não faz parte da versão 1.9.3.
+O NexusBoost evita ajustes sem benefício comprovado. Alterações do Boost são verificadas após a aplicação, registradas e restauradas; aplicativos são fechados normalmente e podem ser reabertos. Overclock não faz parte da versão 1.9.5.
 
