@@ -160,16 +160,18 @@ public partial class MainWindow : Window
             return;
         }
         RefreshBoostState();
+        NotificationService.ShowToast("Boost confirmado", result.Message);
     }
 
     private void RefreshBoostState()
     {
         var active = _boost.IsActive;
-        StatusText.Text = active ? "Boost ativo" : "Modo padrão";
+        StatusText.Text = active ? $"Boost ativo • {_boost.VerifiedChanges.Count} confirmados" : "Modo padrão";
+        StatusText.ToolTip = active ? string.Join("\n", _boost.VerifiedChanges.Select(item => "✓ " + item)) : "Nenhuma alteração ativa.";
         StatusDot.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(active ? "#35D07F" : "#727782"));
         BoostButton.Content = active ? "RESTAURAR\nPADRÃO" : "OTIMIZAR\nAGORA";
-        PlanText.Text = active ? "Alto desempenho" : "Padrão do Windows";
-        HealthText.Text = active ? "Otimizado" : "Normal";
+        PlanText.Text = active && _boost.VerifiedChanges.Any(item => item.Contains("Plano", StringComparison.OrdinalIgnoreCase)) ? "Desempenho elevado" : "Padrão do Windows";
+        HealthText.Text = active ? "Verificado" : "Normal";
         HealthText.Foreground = active ? (Brush)FindResource("Green") : (Brush)FindResource("Text");
         GameProcessCombo.IsEnabled = !active;
         if (active) BeginStoryboard((System.Windows.Media.Animation.Storyboard)FindResource("Pulse"));

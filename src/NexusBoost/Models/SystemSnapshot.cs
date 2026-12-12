@@ -2,6 +2,7 @@ namespace NexusBoost.Models;
 
 public sealed record SystemSnapshot(
     string? OriginalPowerScheme,
+    string? CreatedPowerScheme,
     DateTime ActivatedAt,
     IReadOnlyList<RegistryValueSnapshot> RegistryValues,
     IReadOnlyList<ProcessPrioritySnapshot> ProcessPriorities,
@@ -14,5 +15,5 @@ public sealed record ProcessPrioritySnapshot(int ProcessId, string Name, System.
 
 public sealed record BoostOptions(bool UseHighPerformancePlan, bool EnableGameMode, bool DisableGameCapture, bool ReduceInputLag, bool ExtremeMode, IReadOnlyList<int> GameProcessIds);
 
-public sealed record OptimizationResult(bool Success, string Message, int AffectedItems = 0);
+public sealed record OptimizationResult(bool Success, string Message, int AffectedItems = 0, IReadOnlyList<string>? VerifiedChanges = null);
 

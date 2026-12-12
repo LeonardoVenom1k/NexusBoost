@@ -14,6 +14,7 @@ public sealed partial class BoostService
 
     public bool IsActive => _snapshot is not null;
     public DateTime? ActivatedAt => _snapshot?.ActivatedAt;
+    public IReadOnlyList<string> VerifiedChanges { get; private set; } = [];
 
     private static readonly RegistryChange[] GameModeValues =
     [
@@ -47,24 +48,37 @@ public sealed partial class BoostService
 
         try
         {
-            var scheme = options.UseHighPerformancePlan && !options.ExtremeMode ? await GetActivePowerSchemeAsync() : null;
+            var scheme = (options.UseHighPerformancePlan || options.ExtremeMode) ? await GetActivePowerSchemeAsync() : null;
+            string? createdScheme = null;
             var registryValues = new List<RegistryValueSnapshot>();
             var processPriorities = new List<ProcessPrioritySnapshot>();
-            _snapshot = new SystemSnapshot(scheme, DateTime.Now, registryValues, processPriorities, null, false);
+            var verified = new List<string>();
+            _snapshot = new SystemSnapshot(scheme, null, DateTime.Now, registryValues, processPriorities, null, false);
             if (options.UseHighPerformancePlan && !options.ExtremeMode)
-                await RunPowerCfgAsync($"/setactive {HighPerformanceScheme}");
+            {
+                createdScheme = await ActivatePowerSchemeAsync(HighPerformanceScheme);
+                _snapshot = _snapshot with { CreatedPowerScheme = createdScheme };
+                verified.Add("Plano de alto desempenho");
+            }
 
-            if (options.EnableGameMode) ApplyRegistryValues(GameModeValues, registryValues);
-            if (options.DisableGameCapture) ApplyRegistryValues(CaptureValues, registryValues);
-            if (options.ReduceInputLag) ApplyRegistryValues(LowLatencyValues, registryValues);
-            if (options.ExtremeMode) ApplyRegistryValues(ExtremeValues, registryValues);
+            if (options.EnableGameMode) verified.AddRange(ApplyRegistryValues(GameModeValues, registryValues, "Modo de Jogo"));
+            if (options.DisableGameCapture) verified.AddRange(ApplyRegistryValues(CaptureValues, registryValues, "Captura em segundo plano"));
+            if (options.ReduceInputLag) verified.AddRange(ApplyRegistryValues(LowLatencyValues, registryValues, "Aceleração do mouse"));
+            if (options.ExtremeMode) verified.AddRange(ApplyRegistryValues(ExtremeValues, registryValues, "Efeitos visuais"));
             var adminSnapshotPath = options.ExtremeMode ? await _adminOptimization.ApplyElevatedAsync() : null;
+            _snapshot = _snapshot with { AdminSnapshotPath = adminSnapshotPath };
+            if (adminSnapshotPath is not null) verified.AddRange(await _adminOptimization.VerifyAppliedAsync(adminSnapshotPath));
             var timerResolutionRaised = (options.ExtremeMode || options.ReduceInputLag) && timeBeginPeriod(1) == 0;
-            _snapshot = new SystemSnapshot(scheme, DateTime.Now, registryValues, processPriorities, adminSnapshotPath, timerResolutionRaised);
+            _snapshot = _snapshot with { TimerResolutionRaised = timerResolutionRaised };
+            if (timerResolutionRaised) verified.Add("Temporizador de 1 ms");
+            _snapshot = new SystemSnapshot(scheme, createdScheme, DateTime.Now, registryValues, processPriorities, adminSnapshotPath, timerResolutionRaised);
             UpdateGamePriorities(options.GameProcessIds);
+            if (processPriorities.Count > 0) verified.Add($"Prioridade alta em {processPriorities.Count} jogo(s)");
 
-            var count = (scheme is null ? 0 : 1) + registryValues.Count + processPriorities.Count + (adminSnapshotPath is null ? 0 : 9) + (timerResolutionRaised ? 1 : 0);
-            return new(true, $"Boost ativado com {count} otimizações reversíveis.", count);
+            VerifiedChanges = verified.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var count = VerifiedChanges.Count;
+            if (count == 0) throw new InvalidOperationException("nenhuma otimização pôde ser confirmada pelo Windows.");
+            return new(true, $"Boost ativo: {count} ajuste(s) confirmado(s) pelo Windows.", count, VerifiedChanges);
         }
         catch (Exception ex)
         {
@@ -76,31 +90,58 @@ public sealed partial class BoostService
     public async Task<OptimizationResult> RestoreAsync()
     {
         if (_snapshot is null) return new(true, "O computador já está no modo padrão.");
+        var current = _snapshot;
+        var failures = new List<string>();
+        var powerRestored = string.IsNullOrWhiteSpace(current.OriginalPowerScheme);
+        var createdRemoved = string.IsNullOrWhiteSpace(current.CreatedPowerScheme);
+        var adminRestored = string.IsNullOrWhiteSpace(current.AdminSnapshotPath);
+        var remainingRegistry = new List<RegistryValueSnapshot>();
 
-        try
+        if (!powerRestored)
         {
-            if (!string.IsNullOrWhiteSpace(_snapshot.OriginalPowerScheme))
-                await RunPowerCfgAsync($"/setactive {_snapshot.OriginalPowerScheme}");
+            try { await RunPowerCfgAsync($"/setactive {current.OriginalPowerScheme}"); powerRestored = true; }
+            catch (Exception ex) { failures.Add($"plano de energia: {ex.Message}"); }
+        }
+        if (powerRestored && !createdRemoved)
+        {
+            try { await RunPowerCfgAsync($"/delete {current.CreatedPowerScheme}"); createdRemoved = true; }
+            catch (Exception ex) { failures.Add($"plano temporário: {ex.Message}"); }
+        }
+        if (!adminRestored)
+        {
+            try { await _adminOptimization.RestoreElevatedAsync(current.AdminSnapshotPath!); adminRestored = true; }
+            catch (Exception ex) { failures.Add($"ajustes administrativos: {ex.Message}"); }
+        }
+        foreach (var value in current.RegistryValues.AsEnumerable().Reverse())
+        {
+            try { RestoreRegistryValue(value); }
+            catch (Exception ex) { remainingRegistry.Add(value); failures.Add($"{value.ValueName}: {ex.Message}"); }
+        }
+        foreach (var priority in current.ProcessPriorities) RestoreProcessPriority(priority);
+        if (current.TimerResolutionRaised) timeEndPeriod(1);
 
-            if (!string.IsNullOrWhiteSpace(_snapshot.AdminSnapshotPath))
-                await _adminOptimization.RestoreElevatedAsync(_snapshot.AdminSnapshotPath);
-
-            foreach (var value in _snapshot.RegistryValues.AsEnumerable().Reverse())
-                RestoreRegistryValue(value);
-            foreach (var priority in _snapshot.ProcessPriorities) RestoreProcessPriority(priority);
-            if (_snapshot.TimerResolutionRaised) timeEndPeriod(1);
-
+        if (failures.Count == 0)
+        {
             _snapshot = null;
-            return new(true, "Configurações originais restauradas.");
+            VerifiedChanges = [];
+            return new(true, "Configurações originais restauradas e confirmadas.");
         }
-        catch (Exception ex)
+
+        _snapshot = current with
         {
-            return new(false, $"A restauração falhou: {ex.Message}");
-        }
+            OriginalPowerScheme = powerRestored ? null : current.OriginalPowerScheme,
+            CreatedPowerScheme = createdRemoved ? null : current.CreatedPowerScheme,
+            AdminSnapshotPath = adminRestored ? null : current.AdminSnapshotPath,
+            RegistryValues = remainingRegistry,
+            ProcessPriorities = [],
+            TimerResolutionRaised = false
+        };
+        return new(false, "Restauração parcial. Tente novamente: " + string.Join(" | ", failures));
     }
 
-    private static void ApplyRegistryValues(IEnumerable<RegistryChange> values, List<RegistryValueSnapshot> snapshots)
+    private static IReadOnlyList<string> ApplyRegistryValues(IEnumerable<RegistryChange> values, List<RegistryValueSnapshot> snapshots, string label)
     {
+        var applied = new List<string>();
         foreach (var change in values)
         {
             using var key = Registry.CurrentUser.CreateSubKey(change.KeyPath, true) ?? throw new InvalidOperationException($"Não foi possível acessar {change.KeyPath}.");
@@ -110,8 +151,16 @@ public sealed partial class BoostService
             var kind = existed ? key.GetValueKind(change.ValueName) : change.ValueKind;
             snapshots.Add(new(change.KeyPath, change.ValueName, existed, previous, kind));
             key.SetValue(change.ValueName, change.Value, change.ValueKind);
+            key.Flush();
+            var current = key.GetValue(change.ValueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+            if (!ValuesEqual(current, change.Value)) throw new InvalidOperationException($"O Windows não confirmou {change.ValueName}.");
+            applied.Add($"{label}: {change.ValueName}");
         }
+        return applied;
     }
+
+    private static bool ValuesEqual(object? current, object expected)
+        => current is not null && string.Equals(Convert.ToString(current), Convert.ToString(expected), StringComparison.OrdinalIgnoreCase);
 
     private static void RestoreRegistryValue(RegistryValueSnapshot snapshot)
     {
@@ -126,6 +175,8 @@ public sealed partial class BoostService
         using var process = Process.GetProcessById(processId);
         var previous = process.PriorityClass;
         process.PriorityClass = ProcessPriorityClass.High;
+        process.Refresh();
+        if (process.PriorityClass != ProcessPriorityClass.High) throw new InvalidOperationException($"Prioridade de {process.ProcessName} não foi confirmada.");
         return new(process.Id, process.ProcessName, previous);
     }
 
@@ -161,6 +212,32 @@ public sealed partial class BoostService
     {
         var output = await RunPowerCfgAsync("/getactivescheme");
         return PowerGuidRegex().Match(output) is { Success: true } match ? match.Value : null;
+    }
+
+    private static async Task<string?> ActivatePowerSchemeAsync(string scheme)
+    {
+        try
+        {
+            await RunPowerCfgAsync($"/setactive {scheme}");
+            await EnsurePowerSchemeActiveAsync(scheme);
+            return null;
+        }
+        catch
+        {
+            var output = await RunPowerCfgAsync($"/duplicatescheme {scheme}");
+            var created = PowerGuidRegex().Match(output) is { Success: true } match ? match.Value : null;
+            if (string.IsNullOrWhiteSpace(created)) throw new InvalidOperationException("Não foi possível criar o plano de alto desempenho.");
+            await RunPowerCfgAsync($"/setactive {created}");
+            await EnsurePowerSchemeActiveAsync(created);
+            return created;
+        }
+    }
+
+    private static async Task EnsurePowerSchemeActiveAsync(string expected)
+    {
+        var active = await GetActivePowerSchemeAsync();
+        if (!string.Equals(active, expected, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("O Windows não confirmou o plano de energia solicitado.");
     }
 
     private static async Task<string> RunPowerCfgAsync(string arguments)

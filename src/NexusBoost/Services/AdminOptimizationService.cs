@@ -38,6 +38,36 @@ public sealed class AdminOptimizationService
         if (File.Exists(snapshotPath)) throw new InvalidOperationException("A restauração administrativa não foi concluída.");
     }
 
+    public async Task<IReadOnlyList<string>> VerifyAppliedAsync(string snapshotPath)
+    {
+        var snapshot = JsonSerializer.Deserialize<AdminSnapshot>(await File.ReadAllTextAsync(snapshotPath))
+            ?? throw new InvalidOperationException("Snapshot administrativo inválido.");
+        var verified = new List<string>();
+        foreach (var change in Changes)
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(change.KeyPath, false);
+            var current = key?.GetValue(change.ValueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+            var expected = DeserializeValue(change.Value, change.ValueKind);
+            if (!string.Equals(Convert.ToString(current), Convert.ToString(expected), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"O Windows não confirmou o ajuste administrativo {change.ValueName}.");
+            verified.Add($"Sistema: {change.ValueName}");
+        }
+
+        foreach (var service in snapshot.Services.Where(item => item.WasRunning))
+        {
+            if (await IsServiceRunningAsync(service.Name))
+                throw new InvalidOperationException($"O serviço {service.Name} continuou ativo.");
+            verified.Add($"Serviço pausado: {service.Name}");
+        }
+
+        var activeScheme = await GetActivePowerSchemeAsync();
+        var expectedScheme = snapshot.CreatedPowerScheme ?? UltimatePerformanceScheme;
+        if (!string.Equals(activeScheme, expectedScheme, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("O plano Desempenho Máximo não permaneceu ativo.");
+        verified.Add("Plano Desempenho Máximo");
+        return verified;
+    }
+
     public async Task ApplyAsAdministratorAsync(string snapshotPath)
     {
         EnsureAdministrator();
@@ -126,6 +156,7 @@ public sealed class AdminOptimizationService
         var previous = existed ? SerializeValue(key.GetValue(change.ValueName), previousKind) : null;
         snapshots.Add(new(change.KeyPath, change.ValueName, existed, previous, previousKind));
         key.SetValue(change.ValueName, DeserializeValue(change.Value, change.ValueKind), change.ValueKind);
+        key.Flush();
     }
 
     private static void RestoreRegistryValue(AdminRegistrySnapshot snapshot)
